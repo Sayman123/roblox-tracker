@@ -15,6 +15,7 @@ fs.writeFileSync(info, JSON.stringify({ version, file: name, sha256, date: new D
 const dir = path.join(root, '..', 'updates');
 fs.mkdirSync(dir, { recursive: true });
 fs.copyFileSync(src, path.join(dir, name));
+fs.copyFileSync(info, path.join(dir, 'latest.json')); // versions before 1.18 still look here for updates
 for (const f of fs.readdirSync(dir).filter((f) => /^Roblox-Tracker-Setup-.*\.exe$/.test(f) && f !== name)
   .sort((a, b) => fs.statSync(path.join(dir, b)).mtimeMs - fs.statSync(path.join(dir, a)).mtimeMs).slice(1)) fs.unlinkSync(path.join(dir, f));
 
