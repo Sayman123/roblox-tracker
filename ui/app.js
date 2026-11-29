@@ -9,7 +9,7 @@ function select(id) {
 
 async function renderMain() {
   const main = $('#main');
-  const err = updateBar() + (data.lastError ? `<div class="error-bar">${esc(data.lastError)}</div>` : '');
+  const err = updateBar() + errorBars();
   if (view.sel == null) return renderHome(main, err);
   if (view.sel === 'best') return renderBest(main, err);
   if (view.sel === 'settings') return renderSettings(main, err);

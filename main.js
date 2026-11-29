@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, nativeImage, shell, safeStorage, session, clipboard, powerMonitor } = require('electron');
+const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, nativeImage, shell, safeStorage, session, clipboard, powerMonitor, dialog } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const R = require('./roblox');
@@ -20,6 +20,7 @@ if (!app.requestSingleInstanceLock()) app.exit(0);
 app.setAppUserModelId('local.roblox.tracker');
 
 let win, tray, widget, state, file, quitting = false, firstPoll = true, togetherKeys = [];
+let outageHolds = 0, quietUntil = 0; // Roblox outage guess (see poll)
 
 // ---------- Storage ----------
 function load() {
@@ -48,6 +49,7 @@ function prepare() {
   }
   // sessions from the last run already end at their last poll
   for (const u of Object.values(state.users)) { u.live = { type: 0 }; u.openSession = null; }
+  state.outage = null;
 }
 
 async function restoreLogin() {
@@ -152,12 +154,24 @@ async function poll() {
     const pres = await R.getPresence(ids);
     const missing = [...new Set(pres.map((p) => p.universeId).filter((u) => u && !state.gameNames[u]))];
     if (missing.length) Object.assign(state.gameNames, await R.getGameNames(missing).catch(() => ({})));
+    // almost everyone offline in the same minute = Roblox outage, not real: wait up to 4 polls (sessions stay open)
+    if (L.massDrop(state.users, pres) && outageHolds < 4) {
+      if (!outageHolds++) { state.outage = Date.now(); log('warn', 'suspected Roblox outage'); }
+      push();
+      return;
+    }
+    if (state.outage) {
+      if (outageHolds >= 4) quietUntil = Date.now() + 30 * 60 * 1000; // it was real: no pop-ups while everyone comes back
+      addEvent({ kind: 'outage', since: state.outage });
+      state.outage = null;
+    }
+    outageHolds = 0;
     const events = L.applyPresence(state, pres, state.gameNames, Date.now());
     const groups = L.togetherGroups(state.users);
     if (!firstPoll) {
-      events.forEach(notify);
+      if (Date.now() > quietUntil) events.forEach(notify);
       const together = L.newTogether(groups, togetherKeys);
-      if (state.settings.together !== false) together.forEach(notifyTogether);
+      if (state.settings.together !== false && Date.now() > quietUntil) together.forEach(notifyTogether);
       for (const e of events) addEvent({ kind: e.kind, userId: e.userId, type: e.type, gameName: e.gameName });
       for (const g of together) addEvent({ kind: 'together', ids: g.ids, gameName: g.gameName });
     }
@@ -168,7 +182,9 @@ async function poll() {
   } catch (e) {
     log('warn', 'poll failed', e);
     const why = e.status === 429 ? 'Roblox bremst gerade' : e.status ? `Roblox-Fehler ${e.status}` : 'keine Verbindung, Internet prüfen';
-    state.lastError = `Roblox nicht erreichbar (${why}). Neuer Versuch in 1 Minute.`;
+    state.lastError = e.status >= 500
+      ? `⚠️ Roblox hat gerade Probleme (Fehler ${e.status}). Die App zählt niemanden als offline und versucht es jede Minute neu.`
+      : `Roblox nicht erreichbar (${why}). Neuer Versuch in 1 Minute.`;
   }
   saveSoon();
   push();
@@ -197,9 +213,71 @@ async function checkGameUpdates() {
   }
 }
 
+// ---------- Badges & friends ----------
+const loggedIn = () => !!state.settings.cookieEnc;
+const BADGE_CHECKS_PER_ROUND = 10, COUNT_CHECKS_PER_ROUND = 8;
+
+// badges can only be earned in a game: ask only for people who played since their last check
+async function checkBadges() {
+  if (!loggedIn()) return;
+  state.badges ??= {};
+  const now = Date.now();
+  const played = new Map(); // userId -> last game minute
+  for (const s of state.sessions) if (s.type === 2 && s.end > now - 2 * DAY) played.set(s.userId, Math.max(played.get(s.userId) || 0, s.end));
+  const due = Object.values(state.users).filter((u) => (played.get(u.id) || 0) > (state.badges[u.id]?.at || 0))
+    .sort((a, b) => (state.badges[a.id]?.at || 0) - (state.badges[b.id]?.at || 0)).slice(0, BADGE_CHECKS_PER_ROUND);
+  for (const u of due) {
+    const b = (state.badges[u.id] ??= { list: [] });
+    let ids;
+    try { ids = await R.getUserBadgeIds(u.id); } catch (e) { if (e.status !== 403) log('warn', 'badge check failed', e); b.at = now; continue; } // 403 = inventory private
+    const r = L.newBadges(b.seen, ids);
+    b.seen = r.seen;
+    b.at = now;
+    const fresh = [];
+    for (const id of r.fresh.slice(0, 5)) { // shortcut: max 5 named per round, the rest only counted
+      const info = await R.getBadge(id).catch(() => null);
+      if (info) fresh.push({ t: now, ...info });
+    }
+    if (!fresh.length) continue;
+    b.list.push(...fresh.reverse());
+    if (b.list.length > 50) b.list.splice(0, b.list.length - 50);
+    const first = fresh.at(-1); // newest
+    addEvent({ kind: 'badge', userId: u.id, badge: first.name, gameName: first.gameName, n: r.fresh.length });
+    if (state.settings.badges !== false && firstTime(`${u.id}:badge`)) {
+      toast(`${u.displayName} hat ein Badge geholt`, `„${first.name}“${first.gameName ? ` in ${first.gameName}` : ''}${r.fresh.length > 1 ? ` (+${r.fresh.length - 1} weitere)` : ''}`, u.id);
+    }
+  }
+}
+
+// once a day per person: friend and follower count; with login also who the new friends are
+async function checkCounts() {
+  state.social ??= {};
+  const today = L.dayKey(Date.now());
+  const due = Object.values(state.users).filter((u) => state.social[u.id]?.counts?.at(-1)?.d !== today).slice(0, COUNT_CHECKS_PER_ROUND);
+  for (const u of due) {
+    const so = (state.social[u.id] ??= { counts: [] });
+    let c;
+    try { c = await R.getSocialCounts(u.id); } catch (e) { log('warn', 'friend count failed', e); return; } // probably rate limited: next round
+    const prevFriends = so.counts.at(-1)?.f;
+    L.addCount(so.counts, Date.now(), c.friends, c.followers);
+    if (!loggedIn() || c.friends === prevFriends && so.friends) continue;
+    let ids;
+    try { ids = await R.getFriendIds(u.id); } catch { continue; } // friend list hidden
+    if (so.friends) {
+      const { added } = L.friendDiff(so.friends, ids);
+      if (added.length) {
+        const names = (await R.getUsers(added.slice(0, 10)).catch(() => [])).map((x) => x.displayName || x.name);
+        addEvent({ kind: 'friends', userId: u.id, names, n: added.length });
+      }
+    }
+    so.friends = ids;
+  }
+}
+
 async function checkProfiles() {
   checkGameUpdates();
   checkWatch();
+  checkBadges().then(checkCounts).catch((e) => log('warn', 'social check failed', e));
   const ids = Object.keys(state.users).map(Number);
   if (!ids.length) return;
   try {
@@ -501,7 +579,7 @@ ipcMain.handle('state', () => {
   const { cookieEnc, ...settings } = state.settings; // never hand the cookie to the window
   const seen = L.lastSeen(state.sessions);
   const now = Date.now(), recent = recentForPrediction(now); // trends only need the last 4 weeks
-  return { users: Object.values(state.users).map(({ openSession, ...u }) => ({ ...u, lastSeen: seen[u.id] || null, trend: L.activityTrend(recent, u.id, now, u.added) })), lastError: state.lastError, settings, authUser: state.authUser || null, version: app.getVersion(), update: update ? update.version : null, updateNotes: update?.notes || '', updated: state.updatedNotice?.to === app.getVersion() ? state.updatedNotice : null };
+  return { users: Object.values(state.users).map(({ openSession, ...u }) => ({ ...u, lastSeen: seen[u.id] || null, trend: L.activityTrend(recent, u.id, now, u.added) })), lastError: state.lastError, outage: state.outage || null, settings, authUser: state.authUser || null, version: app.getVersion(), update: update ? update.version : null, updateNotes: update?.notes || '', updated: state.updatedNotice?.to === app.getVersion() ? state.updatedNotice : null };
 });
 
 async function doLogin(raw) {
@@ -651,7 +729,7 @@ ipcMain.handle('set-settings', (_e, s) => {
   }
   if ('together' in s) state.settings.together = !!s.together;
   if ('recap' in s) state.settings.recap = !!s.recap;
-  for (const k of ['winNotify', 'discordNotify', 'onceDaily', 'gameUpdates', 'itemAlerts']) if (k in s) state.settings[k] = !!s[k];
+  for (const k of ['winNotify', 'discordNotify', 'onceDaily', 'gameUpdates', 'itemAlerts', 'badges']) if (k in s) state.settings[k] = !!s[k];
   if ('winNotify' in s && tray) trayMenu();
   if ('autostart' in s) state.settings.autostart = !!s.autostart;
   applyAutostart();
@@ -721,7 +799,40 @@ ipcMain.handle('stats', async (_e, id, days) => {
     hours: L.hourProfile(state.sessions, [id], L.addDays(today, -13), now),
     trackedSince: state.users[id]?.added || null,
     records: L.records(state.sessions, id, now, state.archive.longest[id]),
+    heatmap: L.weekHeatmap(state.sessions, id, L.addDays(today, -27), now),
+    counts: state.social?.[id]?.counts || [],
+    badges: await withBadgeIcons((state.badges?.[id]?.list || []).slice(-12).reverse()),
+    badgesNeedLogin: !loggedIn(),
   };
+});
+
+async function withBadgeIcons(list) {
+  const icons = list.length ? await R.getBadgeIcons(list.map((b) => b.id)).catch(() => ({})) : {};
+  return list.map((b) => ({ ...b, icon: icons[b.id] || null }));
+}
+
+// CSV for Excel: every session of one person (id) or of everyone (no id)
+ipcMain.handle('export-csv', async (_e, id) => {
+  id = id == null ? null : Number(id);
+  const who = id ? state.users[id] : null;
+  if (id && !who) return false;
+  const name = (who ? who.name : 'alle').replace(/[^\w-]/g, '_');
+  const r = await dialog.showSaveDialog(win, {
+    title: 'Zeiten exportieren',
+    defaultPath: path.join(app.getPath('documents'), `Roblox-Tracker-${name}-${L.dayKey(Date.now())}.csv`),
+    filters: [{ name: 'CSV (Excel)', extensions: ['csv'] }],
+  });
+  if (r.canceled || !r.filePath) return false;
+  const dt = (t) => new Date(t).toLocaleString('de-DE');
+  const rows = [['Anzeigename', 'Benutzername', 'Status', 'Spiel', 'Start', 'Ende', 'Dauer (Min.)']];
+  for (const x of state.sessions) {
+    const u = state.users[x.userId];
+    if (!u || (id && x.userId !== id)) continue;
+    rows.push([u.displayName, u.name, (x.c ? 'Tagessumme ' : '') + ['Offline', 'Online', 'Im Spiel', 'Roblox Studio'][x.type], x.gameName || '', dt(x.start), dt(x.end), Math.round((x.end - x.start) / 60000)]);
+  }
+  fs.writeFileSync(r.filePath, L.toCsv(rows));
+  shell.showItemInFolder(r.filePath);
+  return rows.length - 1;
 });
 
 ipcMain.handle('best-time', () => {

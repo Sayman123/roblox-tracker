@@ -532,4 +532,63 @@ const isNewer = (a, b) => {
 
 const WEBHOOK_RE = /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/;
 
-module.exports = { applyPresence, timeByGame, totals, daySegments, hourProfile, diffProfile, togetherGroups, newTogether, addValuePoint, parseNames, avatarSignature, rateServers, weekStart, addDays, weekDays, records, weeklyRecap, firstToday, recapDue, predictOnline, activityTrend, missingPerson, detectGameUpdates, pairTogether, parseRolimons, dayKey, priceChange, findDrops, findDeals, watchAlerts, ownItemAlerts, isNewer, gamesOverview, weekTotals, lastSeen, longestStretches, togetherTime, addTogether, mergeTogether, compactSessions, WEBHOOK_RE, MIN };
+// ---------- Badges, friends, heatmap, outage, export ----------
+/** Badge IDs not seen before. The first look only remembers what is there (no flood of old badges). */
+function newBadges(seen, latestIds) {
+  if (!seen) return { fresh: [], seen: latestIds.slice(0, 200) };
+  const known = new Set(seen);
+  const fresh = latestIds.filter((id) => !known.has(id));
+  return { fresh, seen: [...fresh, ...seen].slice(0, 200) };
+}
+
+/** One friends/followers point per day (the latest value of the day wins), at most ~1 year. */
+function addCount(list, t, friends, followers) {
+  const d = dayKey(t);
+  if (list.at(-1)?.d === d) list.pop();
+  list.push({ d, t, f: friends, fo: followers });
+  if (list.length > 400) list.splice(0, list.length - 400);
+  return list;
+}
+
+const friendDiff = (prev, now) => { const p = new Set(prev), n = new Set(now); return { added: now.filter((id) => !p.has(id)), removed: prev.filter((id) => !n.has(id)) }; };
+
+/** ms online per weekday (0 = Monday) and hour: 7 x 24 */
+function weekHeatmap(sessions, userId, from, to) {
+  const grid = Array.from({ length: 7 }, () => new Array(24).fill(0));
+  for (const s of sessions) {
+    if (s.userId !== userId || s.end <= from || s.start >= to) continue;
+    let t = Math.max(s.start, from);
+    const end = Math.min(s.end, to);
+    while (t < end) {
+      const d = new Date(t);
+      const stop = Math.min(new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours() + 1).getTime(), end);
+      grid[(d.getDay() + 6) % 7][d.getHours()] += stop - t;
+      t = stop;
+    }
+  }
+  return grid;
+}
+
+/** Roblox outage guess: most of the people who were online go offline in the same minute. */
+function massDrop(users, presences) {
+  let was = 0, dropped = 0;
+  for (const p of presences) {
+    const u = users[p.userId];
+    if (!u?.live?.type) continue;
+    was++;
+    if (!normType(p.userPresenceType)) dropped++;
+  }
+  return dropped >= 3 && dropped / was >= 0.75;
+}
+
+/** Excel-friendly CSV (German Excel: ";" and a BOM). Cells starting with = + - @ are defused. */
+function toCsv(rows) {
+  const cell = (v) => {
+    let s = String(v ?? '');
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
+  return '﻿' + rows.map((r) => r.map(cell).join(';')).join('\r\n') + '\r\n';
+}
+
+module.exports = { newBadges, addCount, friendDiff, weekHeatmap, massDrop, toCsv, applyPresence, timeByGame, totals, daySegments, hourProfile, diffProfile, togetherGroups, newTogether, addValuePoint, parseNames, avatarSignature, rateServers, weekStart, addDays, weekDays, records, weeklyRecap, firstToday, recapDue, predictOnline, activityTrend, missingPerson, detectGameUpdates, pairTogether, parseRolimons, dayKey, priceChange, findDrops, findDeals, watchAlerts, ownItemAlerts, isNewer, gamesOverview, weekTotals, lastSeen, longestStretches, togetherTime, addTogether, mergeTogether, compactSessions, WEBHOOK_RE, MIN };

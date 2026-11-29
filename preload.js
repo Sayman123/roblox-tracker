@@ -58,5 +58,6 @@ contextBridge.exposeInMainWorld('api', {
   onUpdate: (fn) => ipcRenderer.on('update', () => fn()),
   onUpdateProgress: (fn) => ipcRenderer.on('update-progress', (_e, pct) => fn(pct)),
   dismissUpdated: call('dismiss-updated'),
+  exportCsv: call('export-csv'),
   onSelect: (fn) => ipcRenderer.on('select', (_e, id) => fn(id)),
 });

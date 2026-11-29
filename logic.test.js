@@ -363,3 +363,40 @@ test('ownItemAlerts: silent first sight, value change, projected, RAP drop from 
   assert.deepStrictEqual(r.alerts, []);
   assert.deepStrictEqual(L.ownItemAlerts(r.next, {}, [1]).alerts, []); // item unknown to Rolimons: skipped
 });
+
+test('badges: first look remembers, later only new ones', () => {
+  let r = L.newBadges(undefined, [5, 4, 3]);
+  assert.deepStrictEqual(r.fresh, []);
+  r = L.newBadges(r.seen, [7, 6, 5, 4]);
+  assert.deepStrictEqual(r.fresh, [7, 6]);
+  assert.deepStrictEqual(r.seen.slice(0, 3), [7, 6, 5]);
+});
+
+test('friend counts: one point per day, diff of friend lists', () => {
+  const day = new Date(2026, 10, 30, 10).getTime();
+  const list = [];
+  L.addCount(list, day, 10, 50); L.addCount(list, day + 3600e3, 11, 50); L.addCount(list, day + 86400e3, 12, 51);
+  assert.deepStrictEqual(list.map((p) => p.f), [11, 12]);
+  assert.deepStrictEqual(L.friendDiff([1, 2, 3], [2, 3, 4]), { added: [4], removed: [1] });
+});
+
+test('week heatmap puts time on weekday and hour', () => {
+  const mon = new Date(2026, 10, 30, 18, 30).getTime(); // a Monday
+  const g = L.weekHeatmap([{ userId: 7, start: mon, end: mon + 60 * M }], 7, 0, Infinity);
+  assert.strictEqual(g[0][18], 30 * M);
+  assert.strictEqual(g[0][19], 30 * M);
+  assert.strictEqual(g[1].reduce((a, b) => a + b), 0);
+});
+
+test('mass drop = outage guess, single people going offline is normal', () => {
+  const users = { 1: { live: { type: 2 } }, 2: { live: { type: 1 } }, 3: { live: { type: 2 } }, 4: { live: { type: 1 } }, 5: { live: { type: 0 } } };
+  const p = (ids) => [1, 2, 3, 4, 5].map((id) => ({ userId: id, userPresenceType: ids.includes(id) ? 0 : 2 }));
+  assert.strictEqual(L.massDrop(users, p([1, 2, 3, 4, 5])), true);
+  assert.strictEqual(L.massDrop(users, p([1, 5])), false);
+  assert.strictEqual(L.massDrop({ 1: { live: { type: 2 } }, 2: { live: { type: 2 } } }, p([1, 2])), false); // too few to tell
+});
+
+test('csv escapes and defuses formulas', () => {
+  const c = L.toCsv([['a;b', '=HYPERLINK("x")', 'ok']]);
+  assert.strictEqual(c, '﻿"a;b";"\'=HYPERLINK(""x"")";ok\r\n');
+});

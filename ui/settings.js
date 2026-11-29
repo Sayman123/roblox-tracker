@@ -11,6 +11,7 @@ function renderSettings(main, err) {
         <label class="check"><input type="checkbox" data-set="onceDaily" ${st.onceDaily !== false ? 'checked' : ''}> <span><b>Nur beim ersten Mal am Tag melden</b><br><small>Pro Person einmal „ist online“, pro Spiel einmal „spielt jetzt“. Wechselt jemand in ein anderes Spiel, kommt eine Meldung.</small></span></label>
         <label class="check"><input type="checkbox" data-set="together" ${st.together !== false ? 'checked' : ''}> <span><b>Melden, wenn mehrere zusammen spielen</b></span></label>
         <label class="check"><input type="checkbox" data-set="gameUpdates" ${st.gameUpdates !== false ? 'checked' : ''}> <span><b>Spiel-Updates melden</b><br><small>Wenn ein Spiel, das du oder deine Leute spielen, ein Update bekommt. Pro Spiel höchstens einmal am Tag.</small></span></label>
+        <label class="check"><input type="checkbox" data-set="badges" ${st.badges !== false ? 'checked' : ''}> <span><b>Neue Badges melden</b><br><small>Wenn jemand ein Badge in einem Spiel holt. Pro Person höchstens einmal am Tag. Braucht den Roblox-Login.</small></span></label>
         <label class="check"><input type="checkbox" data-set="itemAlerts" ${st.itemAlerts !== false ? 'checked' : ''}> <span><b>Neuigkeiten zu meinen Limiteds</b><br><small>Wenn Rolimons den Wert ändert, ein Item „projected“ wird oder der RAP um 15 %+ fällt. Stündlich geprüft.</small></span></label>
         <label class="check"><input type="checkbox" data-set="discordNotify" ${st.discordNotify !== false ? 'checked' : ''}> <span><b>Meldungen auch an Discord schicken</b><br><small>Nur wenn unten ein Webhook eingetragen ist. Der Wochenrückblick hat einen eigenen Schalter.</small></span></label>
       </div>
@@ -31,6 +32,7 @@ function renderSettings(main, err) {
       <div class="whrow" style="margin-bottom:8px">
         <button class="btn" id="bkNow">Jetzt sichern</button>
         <button class="btn" id="bkOpen">Ordner öffnen</button>
+        <button class="btn" data-export="">Alle Zeiten als Excel-Datei (CSV)</button>
       </div>
       <div id="bkList" class="rows"><div class="loading" style="padding:4px 0">Lade…</div></div>
       <div id="bkMsg" class="msg" role="status" style="padding-left:0"></div>
@@ -119,7 +121,7 @@ function renderSettings(main, err) {
   $('#checkUpd').addEventListener('click', async () => {
     const v = await api.checkUpdate();
     data = await api.state();
-    renderSettings(main, updateBar() + (data.lastError ? `<div class="error-bar">${esc(data.lastError)}</div>` : ''));
+    renderSettings(main, updateBar() + errorBars());
     $('#updMsg').textContent = v ? `Version ${v} ist bereit. Klick auf „Jetzt updaten“.` : 'Du hast schon die neueste Version. 👍';
   });
   const lmsg = (t, bad) => { $('#loginMsg').className = bad ? 'msg err' : 'msg'; $('#loginMsg').textContent = t; };

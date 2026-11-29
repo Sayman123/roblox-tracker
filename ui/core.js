@@ -84,6 +84,8 @@ const updateBar = () => {
   }
   return html;
 };
+const errorBars = () => (data.outage ? `<div class="error-bar">⚠️ Roblox hat wohl gerade eine Störung (seit ${fmtTime(data.outage)}): fast alle sind gleichzeitig offline gegangen. Die App wartet ein paar Minuten, bevor sie das glaubt, und schickt solange keine Meldungen.</div>` : '')
+  + (data.lastError ? `<div class="error-bar">${esc(data.lastError)}</div>` : '');
 api.onUpdateProgress((pct) => {
   document.querySelectorAll('[data-update]').forEach((b) => { b.textContent = pct >= 0 ? `Lade Update… ${pct} %` : 'Lade Update…'; if (pct >= 100) b.textContent = 'Installiere…'; });
 });
@@ -107,6 +109,15 @@ document.addEventListener('click', async (e) => {
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-join]');
   if (b) api.joinServer(Number(b.dataset.join), b.dataset.server);
+});
+
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-export]');
+  if (!b) return;
+  b.disabled = true;
+  const n = await api.exportCsv(b.dataset.export ? Number(b.dataset.export) : null).catch(() => false);
+  b.disabled = false;
+  if (n !== false) b.textContent = `Gespeichert (${fmtNum(n)} Sitzungen) ✓`;
 });
 
 // open links (game, profile, group, item) in the browser

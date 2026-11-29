@@ -280,4 +280,27 @@ async function getCollectibles(id) {
   };
 }
 
-module.exports = { getResaleData, getClassicCollectibleIds, getRolimons, getCatalogDetails, searchNewCollectibles, getAssetThumbs, searchGames, getServers, getGamesBasic, getAvatars, getGameIcons, setAuth, getAuthUser, getFriendIds, findUsers, getGameInfo, getPresence, getUsers, getThumbs, getGameNames, getProfile, getCollectibles };
+/** Newest badges of a person, newest first (needs login since 2025). */
+async function getUserBadgeIds(id) {
+  return (await req(`https://badges.roblox.com/v1/users/${id}/badges?limit=25&sortOrder=Desc`)).data.map((b) => b.id);
+}
+/** Badge name and the game it belongs to (public). */
+async function getBadge(id) {
+  const b = await req(`https://badges.roblox.com/v1/badges/${id}`);
+  return { id: b.id, name: b.displayName || b.name, universeId: b.awardingUniverse?.id || null, gameName: b.awardingUniverse?.name || null };
+}
+async function getBadgeIcons(ids) {
+  const out = {};
+  for (const c of chunks(ids, 100)) {
+    const res = await req(`https://thumbnails.roblox.com/v1/badges/icons?badgeIds=${c.join(',')}&size=150x150&format=Png`);
+    for (const t of res.data) if (t.imageUrl) out[t.targetId] = t.imageUrl;
+  }
+  return out;
+}
+/** Friend and follower count (public). */
+async function getSocialCounts(id) {
+  const [f, fo] = await Promise.all([req(`https://friends.roblox.com/v1/users/${id}/friends/count`), req(`https://friends.roblox.com/v1/users/${id}/followers/count`)]);
+  return { friends: f.count, followers: fo.count };
+}
+
+module.exports = { getUserBadgeIds, getBadge, getBadgeIcons, getSocialCounts, getResaleData, getClassicCollectibleIds, getRolimons, getCatalogDetails, searchNewCollectibles, getAssetThumbs, searchGames, getServers, getGamesBasic, getAvatars, getGameIcons, setAuth, getAuthUser, getFriendIds, findUsers, getGameInfo, getPresence, getUsers, getThumbs, getGameNames, getProfile, getCollectibles };

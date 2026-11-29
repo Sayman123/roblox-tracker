@@ -105,7 +105,47 @@ function statsHtml(u, s) {
       <h2>Wann ist ${esc(u.displayName)} meistens online?</h2>
       <div class="hint">Durchschnittliche Online-Minuten pro Tag und Uhrzeit, letzte 14 Tage.</div>
       ${columnsHtml(s.hours, (v, h) => `${h}–${h + 1} Uhr: Ø ${Math.round(v * 60)} Min. online`)}
-    </div>`;
+    </div>
+    ${heatmapHtml(s.heatmap)}
+    ${badgesHtml(u, s)}
+    ${countsHtml(s.counts)}
+    <div class="card"><h2>Export</h2><div class="hint">Alle gemessenen Sitzungen von ${esc(u.displayName)} als Datei für Excel.</div>
+      <button class="btn" data-export="${u.id}">Zeiten als Excel-Datei (CSV) speichern</button></div>`;
+}
+
+const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+function heatmapHtml(grid) {
+  const max = Math.max(...grid.flat(), 1);
+  const head = '<h2>Woche auf einen Blick</h2><div class="hint">Wann online, nach Wochentag und Uhrzeit. Letzte 4 Wochen, je dunkler, desto öfter.</div>';
+  if (max <= 1) return `<div class="card">${head}<div class="none">Noch keine Daten.</div></div>`;
+  return `<div class="card">${head}<div class="heat">
+    ${grid.map((row, d) => `<div class="hl">${WEEKDAYS[d]}</div>${row.map((v, h) => `<i style="background:color-mix(in srgb, var(--s1) ${v ? 15 + Math.round((v / max) * 85) : 0}%, var(--surface-2))" data-tip="${esc(`${WEEKDAYS[d]} ${h}–${h + 1} Uhr: Ø ${Math.round(v / 4 / 60000)} Min. pro Woche`)}"></i>`).join('')}`).join('')}
+    <div></div>${Array.from({ length: 24 }, (_, h) => `<span class="hx">${h % 3 === 0 ? h : ''}</span>`).join('')}
+  </div></div>`;
+}
+
+function badgesHtml(u, s) {
+  const head = `<h2>Neue Badges</h2><div class="hint">Badges, die ${esc(u.displayName)} geholt hat, seit die App mitschaut. Neueste zuerst.</div>`;
+  if (s.badgesNeedLogin) return `<div class="card">${head}<div class="none">Roblox zeigt Badges nur mit Login. Melde dich unter Einstellungen bei Roblox an.</div></div>`;
+  if (!s.badges.length) return `<div class="card">${head}<div class="none">Noch keine neuen Badges. Die App prüft nach jedem Spielen und meldet neue.</div></div>`;
+  return `<div class="card">${head}<div class="badges">${s.badges.map((b) => `<div class="badge">
+    ${b.icon ? `<img src="${esc(b.icon)}" alt="">` : '<span class="ph"></span>'}
+    <div><b>${esc(b.name)}</b><small>${b.gameName ? esc(b.gameName) + ' · ' : ''}${fmtAgo(b.t)}</small></div></div>`).join('')}</div></div>`;
+}
+
+function countsHtml(c) {
+  const head = '<h2>Freunde & Follower</h2><div class="hint">Einmal am Tag gemessen.</div>';
+  if (!c.length) return `<div class="card">${head}<div class="none">Wird heute zum ersten Mal gemessen.</div></div>`;
+  const last = c.at(-1), month = c.find((p) => p.t >= Date.now() - 30 * DAY) || c[0];
+  const delta = (a, b) => (a === b || c.length < 2 ? '' : ` <small class="${a > b ? 'up' : 'down'}">${a > b ? '+' : ''}${fmtNum(a - b)}</small>`);
+  return `<div class="card">${head}
+    <div class="tiles" style="margin:0 0 10px">
+      <div class="tile"><div class="k">Freunde</div><div class="v">${fmtNum(last.f)}${delta(last.f, month.f)}</div></div>
+      <div class="tile"><div class="k">Follower</div><div class="v">${fmtNum(last.fo)}${delta(last.fo, month.fo)}</div></div>
+    </div>
+    ${c.length >= 2 ? `<h3>Freunde</h3>${lineChart(c.map((p) => ({ t: p.t, v: p.f })), { label: 'Freunde', unit: 'Freunde' })}
+      <h3>Follower</h3>${lineChart(c.map((p) => ({ t: p.t, v: p.fo })), { label: 'Follower', unit: 'Follower' })}` : '<div class="none">Ab morgen erscheint hier eine Linie.</div>'}
+  </div>`;
 }
 
 // ---------- Avatar-Verlauf ----------

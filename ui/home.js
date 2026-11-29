@@ -9,6 +9,9 @@ function eventText(e) {
     case 'update': return `hat ein Update bekommen${e.n ? ` · ${e.n} deiner Leute ${e.n === 1 ? 'war' : 'waren'} drin` : ''}`;
     case 'deal': return `ist jetzt für <b>${fmtNum(e.price)} R$</b> zu haben (dein Wunschpreis: ${fmtNum(e.target)} R$)`;
     case 'item': return esc(e.text);
+    case 'badge': return `hat das Badge ${g(e.badge)} geholt${e.gameName ? ` in ${g(e.gameName)}` : ''}${e.n > 1 ? ` (+${e.n - 1} weitere)` : ''}`;
+    case 'friends': return `hat ${e.n === 1 ? 'einen neuen Freund' : `${e.n} neue Freunde`}: ${e.names.map(esc).join(', ')}${e.n > e.names.length ? ' …' : ''}`;
+    case 'outage': return `Roblox hatte eine Störung (ab ${fmtTime(e.since)})`;
     case 'profile': return `hat ${e.fields.map((f) => ({ name: 'den Benutzernamen', displayName: 'den Anzeigenamen', avatar: 'den Avatar' })[f]).join(' und ')} geändert`;
     default: return '';
   }
