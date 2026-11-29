@@ -69,16 +69,39 @@ document.addEventListener('mousemove', (e) => {
 });
 
 // ---------- Updates ----------
-const updateBar = () => (data.update ? `<div class="update-bar"><span>🎉 <b>Version ${esc(data.update)}</b> ist da (du hast ${esc(data.version)}).</span>
-  <button class="btn primary" data-update>Jetzt updaten</button></div>` : '');
+// release notes are plain text from GitHub: escaped, line breaks kept, markdown bullets shown as •
+const notesHtml = (t) => (t ? `<div class="unotes">${esc(t).replace(/^\s*[-*]\s+/gm, '• ').replace(/\*\*/g, '').replace(/\n/g, '<br>')}</div>` : '');
+let updateBusy = false;
+const updateBar = () => {
+  let html = '';
+  if (data.updated) {
+    html += `<div class="update-bar done"><div><span>✅ <b>Aktualisiert auf Version ${esc(data.updated.to)}</b> (vorher ${esc(data.updated.from)}).</span>${notesHtml(data.updated.notes)}</div>
+      <button class="btn icon" id="updClose" aria-label="Hinweis schließen" data-tip="Schließen">✕</button></div>`;
+  }
+  if (data.update) {
+    html += `<div class="update-bar"><div><span>🎉 <b>Version ${esc(data.update)}</b> ist da (du hast ${esc(data.version)}).</span>${notesHtml(data.updateNotes)}</div>
+      <button class="btn primary" data-update ${updateBusy ? 'disabled' : ''}>${updateBusy ? 'Lade Update…' : 'Jetzt updaten'}</button></div>`;
+  }
+  return html;
+};
+api.onUpdateProgress((pct) => {
+  document.querySelectorAll('[data-update]').forEach((b) => { b.textContent = pct >= 0 ? `Lade Update… ${pct} %` : 'Lade Update…'; if (pct >= 100) b.textContent = 'Installiere…'; });
+});
+document.addEventListener('click', async (e) => {
+  if (!e.target.closest('#updClose')) return;
+  await api.dismissUpdated();
+  data.updated = null;
+  document.querySelectorAll('.update-bar.done').forEach((x) => x.remove());
+});
 
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-update]');
   if (!b) return;
   b.disabled = true;
-  b.textContent = 'Update wird geladen… (kann 1–2 Min. dauern)';
+  updateBusy = true; // keeps the button in its loading state when the page refreshes meanwhile
+  b.textContent = 'Lade Update…';
   const r = await api.installUpdate();
-  if (r?.error) { alert(r.error); b.disabled = false; b.textContent = 'Jetzt updaten'; }
+  if (r?.error) { updateBusy = false; alert(r.error); b.disabled = false; b.textContent = 'Jetzt updaten'; }
 });
 
 document.addEventListener('click', (e) => {

@@ -56,5 +56,7 @@ contextBridge.exposeInMainWorld('api', {
   copyLog: call('copy-log'),
   openLogs: call('open-logs'),
   onUpdate: (fn) => ipcRenderer.on('update', () => fn()),
+  onUpdateProgress: (fn) => ipcRenderer.on('update-progress', (_e, pct) => fn(pct)),
+  dismissUpdated: call('dismiss-updated'),
   onSelect: (fn) => ipcRenderer.on('select', (_e, id) => fn(id)),
 });

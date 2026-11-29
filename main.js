@@ -436,11 +436,26 @@ async function checkUpdate() {
     const info = rel.assets?.find((a) => a.name === 'latest.json');
     if (L.isNewer(version, app.getVersion()) && exe && info && githubFile(exe.browser_download_url) && githubFile(info.browser_download_url)) {
       const meta = await (await fetch(info.browser_download_url, { signal: AbortSignal.timeout(15000) })).json();
-      update = /^[0-9a-f]{64}$/.test(meta.sha256) ? { version, url: exe.browser_download_url, sha256: meta.sha256 } : null;
+      const notes = String(rel.body || '').replace(/\r/g, '').trim().slice(0, 1200);
+      update = /^[0-9a-f]{64}$/.test(meta.sha256) ? { version, url: exe.browser_download_url, sha256: meta.sha256, notes, size: exe.size } : null;
     } else update = null;
   } catch (e) { log('warn', 'update check failed', e); } // keep what we knew; try again next hour
   push();
   return update ? update.version : null;
+}
+
+/** At start: if this version is newer than last time (also after a manual install), show "Aktualisiert auf X" once. */
+async function noticeIfUpdated() {
+  const now = app.getVersion(), last = state.lastVersion;
+  state.lastVersion = now;
+  if (!last || !L.isNewer(now, last) || state.updatedNotice?.to === now) return save();
+  state.updatedNotice = { from: last, to: now, notes: '' };
+  save();
+  if (!UPDATE_REPO) return;
+  try {
+    const r = await fetch(`https://api.github.com/repos/${UPDATE_REPO}/releases/tags/v${now}`, { headers: GH_HEADERS, signal: AbortSignal.timeout(15000) });
+    if (r.ok) { state.updatedNotice.notes = String((await r.json()).body || '').replace(/\r/g, '').trim().slice(0, 1200); save(); push(); }
+  } catch { /* notice without notes is fine */ }
 }
 
 async function installUpdate() {
@@ -450,12 +465,22 @@ async function installUpdate() {
   try {
     const r = await fetch(update.url, { signal: AbortSignal.timeout(10 * 60 * 1000) }); // ~120 MB
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    buf = Buffer.from(await r.arrayBuffer());
+    const total = Number(r.headers.get('content-length')) || update.size || 0;
+    const parts = [];
+    let got = 0, lastPct = -1;
+    for await (const chunk of r.body) { // stream, so the button can show how far it is
+      parts.push(chunk);
+      got += chunk.length;
+      const pct = total ? Math.floor((got / total) * 100) : -1;
+      if (pct !== lastPct) { lastPct = pct; for (const w of [win, widget]) if (w && !w.isDestroyed()) w.webContents.send('update-progress', pct); }
+    }
+    buf = Buffer.concat(parts);
   } catch (e) { log('warn', 'update download failed', e); return { error: 'Download hat nicht geklappt. Internet prüfen und nochmal versuchen.' }; }
   const hash = require('crypto').createHash('sha256').update(buf).digest('hex');
   if (hash !== update.sha256) { log('error', 'update file hash mismatch', update.version); return { error: 'Die Update-Datei ist beschädigt oder unvollständig. Bitte später nochmal versuchen.' }; }
   const file = path.join(app.getPath('temp'), `Roblox-Tracker-Setup-${update.version}.exe`);
   fs.writeFileSync(file, buf);
+  state.updatedNotice = { from: app.getVersion(), to: update.version, notes: update.notes || '' };
   save();
   log('info', 'installing update', app.getVersion(), '->', update.version);
   // silent install, then the installer starts the new version again
@@ -476,7 +501,7 @@ ipcMain.handle('state', () => {
   const { cookieEnc, ...settings } = state.settings; // never hand the cookie to the window
   const seen = L.lastSeen(state.sessions);
   const now = Date.now(), recent = recentForPrediction(now); // trends only need the last 4 weeks
-  return { users: Object.values(state.users).map(({ openSession, ...u }) => ({ ...u, lastSeen: seen[u.id] || null, trend: L.activityTrend(recent, u.id, now, u.added) })), lastError: state.lastError, settings, authUser: state.authUser || null, version: app.getVersion(), update: update ? update.version : null };
+  return { users: Object.values(state.users).map(({ openSession, ...u }) => ({ ...u, lastSeen: seen[u.id] || null, trend: L.activityTrend(recent, u.id, now, u.added) })), lastError: state.lastError, settings, authUser: state.authUser || null, version: app.getVersion(), update: update ? update.version : null, updateNotes: update?.notes || '', updated: state.updatedNotice?.to === app.getVersion() ? state.updatedNotice : null };
 });
 
 async function doLogin(raw) {
@@ -1020,6 +1045,7 @@ ipcMain.handle('games', async (_e, days) => {
   return { live: all.slice(0, liveList.length), overview: all.slice(liveList.length) };
 });
 ipcMain.handle('install-update', () => installUpdate());
+ipcMain.handle('dismiss-updated', () => { delete state.updatedNotice; save(); });
 ipcMain.handle('widget-pin', (_e, pin) => {
   state.settings.widgetPin = !!pin;
   widget?.setAlwaysOnTop(!!pin);
@@ -1120,6 +1146,7 @@ app.whenReady().then(() => {
   applyAutostart();
   restoreLogin().then(poll);
   checkUpdate();
+  noticeIfUpdated();
   if (dailyBackup()) compact(); // compact only when today's backup exists
   setInterval(() => { checkUpdate(); if (dailyBackup()) compact(); rolimons().catch(() => {}); checkMyItems(); }, 60 * 60 * 1000); // daily price snapshot even without opening the market
   setTimeout(checkMyItems, 30 * 1000);
