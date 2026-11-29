@@ -1,0 +1,45 @@
+{
+  "name": "roblox-tracker",
+  "productName": "Roblox Tracker",
+  "version": "1.18.0",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "dist": "electron-builder --win nsis",
+    "release": "electron-builder --win nsis && node tools/release.js"
+  },
+  "build": {
+    "appId": "local.roblox.tracker",
+    "productName": "Roblox Tracker",
+    "files": [
+      "*.js",
+      "*.html",
+      "*.css",
+      "ui/*.js",
+      "assets/**",
+      "!logic.test.js"
+    ],
+    "directories": {
+      "buildResources": "assets"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "assets/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Roblox Tracker",
+      "runAfterFinish": true,
+      "artifactName": "Roblox-Tracker-Setup-${version}.${ext}"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  },
+  "updateRepo": "Sayman123/roblox-tracker"
+}

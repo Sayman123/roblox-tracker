@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://*.rbxcdn.com data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <title>Roblox Tracker</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <nav id="rail" aria-label="Seiten">
+    <img src="assets/icon.png" alt="Roblox Tracker" class="rail-logo">
+    <button class="rail-btn" data-nav="home" data-tip="Übersicht" aria-label="Übersicht">
+      <svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></button>
+    <button class="rail-btn" data-nav="week" data-tip="Meine Woche" aria-label="Meine Woche">
+      <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></button>
+    <button class="rail-btn" data-nav="games" data-tip="Spiele" aria-label="Spiele">
+      <svg viewBox="0 0 24 24"><path d="M6 8h12a4 4 0 0 1 4 4v1a4 4 0 0 1-7 2.6L14 14h-4l-1 1.6A4 4 0 0 1 2 13v-1a4 4 0 0 1 4-4z"/><path d="M7 11v3M5.5 12.5h3M16 12h.01M18 13.5h.01"/></svg></button>
+    <button class="rail-btn" data-nav="servers" data-tip="Server-Finder" aria-label="Server-Finder">
+      <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01M11 7h6M11 17h6"/></svg></button>
+    <button class="rail-btn" data-nav="market" data-tip="Markt" aria-label="Markt">
+      <svg viewBox="0 0 24 24"><path d="M5 8h14l-1.2 11.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8z"/><path d="M9 10V7a3 3 0 0 1 6 0v3"/></svg></button>
+    <button class="rail-btn" data-nav="circle" data-tip="Freundeskreis" aria-label="Freundeskreis">
+      <svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="7" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.3 6.4l7.4.4M7.2 8.2l3.7 7.6M16.9 9.2l-3.8 6.7"/></svg></button>
+    <button class="rail-btn" data-nav="best" data-tip="Beste Online-Zeit" aria-label="Beste Online-Zeit">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button>
+    <div class="rail-gap"></div>
+    <button class="rail-btn" id="widgetBtn" data-tip="Mini-Widget öffnen" aria-label="Mini-Widget öffnen">
+      <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9h16M8 13h4M8 16h6"/></svg></button>
+    <button class="rail-btn" data-nav="settings" data-tip="Einstellungen" aria-label="Einstellungen">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  </nav>
+  <aside>
+    <div class="brand">Roblox Tracker</div>
+    <form id="add" autocomplete="off">
+      <input id="addInput" placeholder="Name hinzufügen" title="Mehrere Namen mit Komma trennen" maxlength="3000" aria-label="Roblox-Namen oder IDs hinzufügen, mehrere mit Komma getrennt">
+      <button type="submit" title="Hinzufügen" aria-label="Hinzufügen">+</button>
+      <button type="button" id="friendsBtn" class="ghost" data-tip="Freunde importieren" aria-label="Freunde importieren">
+        <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6"/></svg></button>
+    </form>
+    <div id="addMsg" class="msg" role="status"></div>
+    <input id="search" type="search" placeholder="Suchen…" aria-label="Liste durchsuchen" hidden>
+    <nav id="list" aria-label="Beobachtete Personen"></nav>
+  </aside>
+  <main id="main"></main>
+  <div id="tip" role="tooltip"></div>
+  <!-- plain scripts sharing one global scope; order matters: core first, app last -->
+  <script src="ui/core.js"></script>
+  <script src="ui/sidebar.js"></script>
+  <script src="ui/person.js"></script>
+  <script src="ui/views.js"></script>
+  <script src="ui/settings.js"></script>
+  <script src="ui/servers.js"></script>
+  <script src="ui/home.js"></script>
+  <script src="ui/graph.js"></script>
+  <script src="ui/market.js"></script>
+  <script src="ui/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,1136 @@
+const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, nativeImage, shell, safeStorage, session, clipboard, powerMonitor } = require('electron');
+const fs = require('fs');
+const path = require('path');
+const R = require('./roblox');
+const L = require('./logic');
+const { log, tail, dir: logDir, init: initLog } = require('./log');
+process.on('uncaughtException', (e) => log('error', 'uncaught', e.stack || e));
+process.on('unhandledRejection', (e) => log('error', 'unhandled', e?.stack || e));
+
+const POLL_MS = 60 * 1000;
+const PROFILE_MS = 15 * 60 * 1000;
+const DAY = 24 * 60 * 60 * 1000;
+// updates come from the GitHub releases of this repo ("owner/name" in package.json -> updateRepo)
+const UPDATE_REPO = require('./package.json').updateRepo || '';
+// the developer's PC keeps backups next to the project; everyone else in the app's own folder
+const BACKUP_DIR = fs.existsSync('F:\\Roblox_Tracker_App') ? 'F:\\Roblox_Tracker_App\\backups' : null;
+const KEEP_BACKUPS = 14;
+
+if (!app.requestSingleInstanceLock()) app.exit(0);
+app.setAppUserModelId('local.roblox.tracker');
+
+let win, tray, widget, state, file, quitting = false, firstPoll = true, togetherKeys = [];
+
+// ---------- Storage ----------
+function load() {
+  file = path.join(app.getPath('userData'), 'data.json');
+  try { state = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {
+    // a damaged file must not be overwritten by an empty state: keep it aside for a restore
+    if (fs.existsSync(file)) { fs.copyFileSync(file, file.replace(/\.json$/, `-damaged-${Date.now()}.json`)); log('error', 'data.json damaged, kept a copy'); }
+    state = {};
+  }
+  prepare();
+}
+
+function prepare() {
+  state.users ??= {};
+  state.sessions ??= [];
+  state.changes ??= [];
+  state.gameNames ??= {};
+  state.settings ??= { autostart: true };
+  state.valueHistory ??= [];
+  state.archive ??= { longest: {}, together: {} }; // what compaction would otherwise lose
+  if (!state.fixedAvatarChanges) {
+    const n = state.changes.length;
+    state.changes = state.changes.filter((c) => c.field !== 'avatarUrl');
+    state.fixedAvatarChanges = true;
+    if (n !== state.changes.length) log('info', 'removed', n - state.changes.length, 'false avatar changes');
+  }
+  // sessions from the last run already end at their last poll
+  for (const u of Object.values(state.users)) { u.live = { type: 0 }; u.openSession = null; }
+}
+
+async function restoreLogin() {
+  if (!state.settings.cookieEnc) return;
+  try {
+    if (!(await safeStorage.isAsyncEncryptionAvailable())) throw new Error('no encryption');
+    const r = await safeStorage.decryptStringAsync(Buffer.from(state.settings.cookieEnc, 'base64'));
+    if (r.shouldReEncrypt) state.settings.cookieEnc = (await safeStorage.encryptStringAsync(r.result)).toString('base64');
+    R.setAuth(r.result, loginExpired);
+  } catch (e) {
+    log('warn', 'stored login unreadable, logged out', e);
+    logout(); // unreadable (e.g. other Windows user): drop it, the app works without login
+    save();
+  }
+}
+
+// ---------- Backups ----------
+function backupDir() {
+  for (const d of [BACKUP_DIR, path.join(app.getPath('userData'), 'backups')].filter(Boolean)) {
+    try { fs.mkdirSync(d, { recursive: true }); return d; } catch { /* next */ }
+  }
+  return null;
+}
+
+function listBackups() {
+  const dir = backupDir();
+  if (!dir) return [];
+  return fs.readdirSync(dir).filter((f) => /^(data|before-restore)-[\d-]+\.json$/.test(f))
+    .map((f) => { const st = fs.statSync(path.join(dir, f)); return { name: f, time: st.mtimeMs, size: st.size }; })
+    .sort((a, b) => b.time - a.time);
+}
+
+/** One backup per day (or now with force); keeps the newest KEEP_BACKUPS daily files. */
+function dailyBackup(force) {
+  const dir = backupDir();
+  if (!dir) return false;
+  const name = `data-${new Date().toLocaleDateString('sv-SE')}.json`; // YYYY-MM-DD
+  const target = path.join(dir, name);
+  if (fs.existsSync(target) && !force) return true;
+  try {
+    fs.writeFileSync(target + '.tmp', JSON.stringify(state));
+    fs.renameSync(target + '.tmp', target);
+  } catch (e) { log('error', 'backup failed', e); return false; }
+  const daily = listBackups().filter((b) => b.name.startsWith('data-'));
+  for (const b of daily.slice(KEEP_BACKUPS)) fs.unlinkSync(path.join(dir, b.name));
+  return true;
+}
+
+async function restoreBackup(name) {
+  const dir = backupDir();
+  if (!dir || typeof name !== 'string' || !/^(data|before-restore)-[\d-]+\.json$/.test(name)) return { error: 'Ungültiges Backup.' };
+  let restored;
+  try { restored = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')); } catch { return { error: 'Das Backup lässt sich nicht lesen.' }; }
+  if (!restored || typeof restored.users !== 'object' || !Array.isArray(restored.sessions)) return { error: 'Das ist kein gültiges Backup.' };
+  fs.writeFileSync(path.join(dir, `before-restore-${Date.now()}.json`), JSON.stringify(state)); // so a restore can be undone
+  log('info', 'restore backup', name);
+  R.setAuth(null);
+  state = restored;
+  prepare();
+  firstPoll = true; // no pop-ups for everyone who is online right now
+  togetherKeys = [];
+  await restoreLogin();
+  save();
+  push();
+  poll();
+  checkProfiles(); // refresh names/avatars right away
+  return { ok: true };
+}
+
+// ---------- Roblox login (optional) ----------
+function logout() {
+  R.setAuth(null);
+  delete state.settings.cookieEnc;
+  delete state.authUser;
+}
+function loginExpired() {
+  if (!state.settings.cookieEnc) return;
+  log('warn', 'Roblox login expired');
+  logout();
+  state.lastError = 'Dein Roblox-Login ist abgelaufen. Trag ihn unter Einstellungen neu ein (die App läuft ohne Login weiter).';
+  save();
+  push();
+}
+let lastSave = 0;
+function save() {
+  try {
+    const tmp = file + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(state)); // write + rename so a crash never leaves a half-written file
+    fs.renameSync(tmp, file);
+    lastSave = Date.now();
+  } catch (e) { log('error', 'saving data failed', e); } // e.g. file briefly locked by a virus scanner: next save retries
+}
+// the minute poll only moves session end times forward; writing the whole file every 5 min is enough for that
+const SAVE_EVERY_MS = 5 * 60 * 1000;
+const saveSoon = () => { if (Date.now() - lastSave >= SAVE_EVERY_MS) save(); };
+
+// ---------- Tracking ----------
+async function poll() {
+  const ids = Object.keys(state.users).map(Number);
+  if (!ids.length) return;
+  try {
+    const pres = await R.getPresence(ids);
+    const missing = [...new Set(pres.map((p) => p.universeId).filter((u) => u && !state.gameNames[u]))];
+    if (missing.length) Object.assign(state.gameNames, await R.getGameNames(missing).catch(() => ({})));
+    const events = L.applyPresence(state, pres, state.gameNames, Date.now());
+    const groups = L.togetherGroups(state.users);
+    if (!firstPoll) {
+      events.forEach(notify);
+      const together = L.newTogether(groups, togetherKeys);
+      if (state.settings.together !== false) together.forEach(notifyTogether);
+      for (const e of events) addEvent({ kind: e.kind, userId: e.userId, type: e.type, gameName: e.gameName });
+      for (const g of together) addEvent({ kind: 'together', ids: g.ids, gameName: g.gameName });
+    }
+    togetherKeys = groups.map((g) => g.key);
+    firstPoll = false;
+    state.lastError = null;
+    maybeSendRecap();
+  } catch (e) {
+    log('warn', 'poll failed', e);
+    const why = e.status === 429 ? 'Roblox bremst gerade' : e.status ? `Roblox-Fehler ${e.status}` : 'keine Verbindung, Internet prüfen';
+    state.lastError = `Roblox nicht erreichbar (${why}). Neuer Versuch in 1 Minute.`;
+  }
+  saveSoon();
+  push();
+}
+
+// one avatar request per person: spread over the 15-min rounds (12 per round) instead of all at once
+const AVATARS_PER_ROUND = 12;
+let avatarCursor = 0;
+
+// ---------- Game updates ----------
+async function checkGameUpdates() {
+  const now = Date.now();
+  const ids = new Set(L.gamesOverview(state.sessions, Object.values(state.users), now - 14 * DAY, now).map((g) => g.universeId).filter(Boolean).slice(0, 40));
+  for (const u of Object.values(state.users)) if (u.live?.universeId) ids.add(u.live.universeId);
+  if (!ids.size) return;
+  let games;
+  try { games = await R.getGamesBasic([...ids]); } catch (e) { log('warn', 'game update check failed', e); return; }
+  state.gameUpdated ??= {};
+  for (const g of L.detectGameUpdates(state.gameUpdated, games)) {
+    const inIt = Object.values(state.users).filter((u) => u.live?.universeId === g.universeId).length;
+    addEvent({ kind: 'update', universeId: g.universeId, gameName: g.name, n: inIt });
+    log('info', 'game update', g.name);
+    if (state.settings.gameUpdates !== false && firstTime('update:' + g.universeId)) {
+      toast(`${g.name} hat ein Update bekommen`, inIt ? `${inIt} deiner Leute ${inIt === 1 ? 'ist' : 'sind'} gerade drin` : 'Jetzt reinschauen?', null);
+    }
+  }
+}
+
+async function checkProfiles() {
+  checkGameUpdates();
+  checkWatch();
+  const ids = Object.keys(state.users).map(Number);
+  if (!ids.length) return;
+  try {
+    // three independent lookups: one being rate limited must not stop the others
+    const [users, thumbs] = await Promise.all([
+      R.getUsers(ids).catch((e) => { log('warn', 'name check failed', e); return []; }),
+      R.getThumbs(ids).catch((e) => { log('warn', 'avatar images failed', e); return {}; }),
+    ]);
+    const pick = Array.from({ length: Math.min(AVATARS_PER_ROUND, ids.length) }, (_, i) => ids[(avatarCursor + i) % ids.length]);
+    avatarCursor = (avatarCursor + pick.length) % ids.length;
+    const avatars = await R.getAvatars(pick).catch(() => ({}));
+    const labels = { name: 'Benutzername', displayName: 'Anzeigename', avatar: 'Avatar' };
+    const freshById = new Map(users.map((x) => [x.id, x]));
+    for (const u of Object.values(state.users)) {
+      const fresh = freshById.get(u.id);
+      const diff = fresh ? L.diffProfile(u, { name: fresh.name, displayName: fresh.displayName }) : [];
+      const sig = L.avatarSignature(avatars[u.id]);
+      const newUrl = thumbs[u.id] || u.avatarUrl;
+      const avatarChanged = sig && u.avatarSig && sig !== u.avatarSig;
+      // remember the local gallery pictures for before/after: Roblox image links expire after ~30 days
+      if (avatarChanged) diff.push({ field: 'avatar', from: u.avatarUrl, to: newUrl, fromFile: state.avatarHistory?.[u.id]?.at(-1)?.file || null });
+      for (const d of diff) state.changes.push({ userId: u.id, time: Date.now(), ...d });
+      if (avatarChanged) {
+        const entry = state.changes.at(-1);
+        saveAvatarSnapshot(u.id).then((ok) => { if (ok) entry.toFile = state.avatarHistory[u.id].at(-1).file; });
+      } else if (sig && !state.avatarHistory?.[u.id]?.length) saveAvatarSnapshot(u.id); // first picture for the gallery
+      if (diff.length) addEvent({ kind: 'profile', userId: u.id, fields: diff.map((d) => d.field) });
+      if (diff.length && firstTime(`${u.id}:profile`)) {
+        toast(`${u.displayName} hat das Profil geändert`, diff.map((d) => labels[d.field]).join(', ') + ' geändert', u.id);
+      }
+      if (fresh) Object.assign(u, { name: fresh.name, displayName: fresh.displayName });
+      u.avatarUrl = newUrl; // image URL kept fresh for display, never compared
+      if (sig) u.avatarSig = sig;
+    }
+    save();
+    push();
+  } catch (e) { log('warn', 'profile check failed', e); /* try again next round */ }
+}
+
+// ---------- Avatar history ----------
+// Images are saved locally: Roblox deletes its avatar image URLs after about 30 days.
+const MAX_AVATARS_PER_PERSON = 60;
+const avatarDir = (id) => path.join(app.getPath('userData'), 'avatars', String(Number(id)));
+const snapshotting = new Set();
+async function saveAvatarSnapshot(id) {
+  if (snapshotting.has(id)) return false;
+  snapshotting.add(id);
+  try {
+    const url = (await R.getThumbs([id], 'avatar', '420x420'))[id];
+    if (!url || new URL(url).hostname !== 'tr.rbxcdn.com') return false; // image not ready yet, or unexpected host
+    const r = await fetch(url, { signal: AbortSignal.timeout(15000) });
+    if (!r.ok || !/^image\/png$/i.test(r.headers.get('content-type') || '')) return false;
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (!buf.length || buf.length > 2e6) return false;
+    const dir = avatarDir(id);
+    fs.mkdirSync(dir, { recursive: true });
+    const file = `${Date.now()}.png`;
+    fs.writeFileSync(path.join(dir, file), buf);
+    state.avatarHistory ??= {};
+    const list = (state.avatarHistory[id] ??= []);
+    list.push({ t: Date.now(), file });
+    while (list.length > MAX_AVATARS_PER_PERSON) fs.rmSync(path.join(dir, list.shift().file), { force: true });
+    return true;
+  } catch (e) {
+    log('warn', 'avatar snapshot failed', e);
+    return false;
+  } finally { snapshotting.delete(id); }
+}
+
+function addEvent(e) {
+  state.events ??= [];
+  state.events.push({ t: Date.now(), ...e });
+  if (state.events.length > 200) state.events.splice(0, state.events.length - 200);
+}
+
+// "first time today" filter: with onceDaily on (default) each person's online/game/offline is reported once per day
+function firstTime(key) {
+  if (state.settings.onceDaily === false) return true;
+  state.notified ??= {};
+  return L.firstToday(state.notified, key, Date.now());
+}
+
+function notify(ev) {
+  const u = state.users[ev.userId];
+  const n = u.notify || {};
+  const name = u.displayName || u.name;
+  const gameKey = ev.gameName && `${u.id}:game:${ev.gameName}`;
+  if (ev.kind === 'online') {
+    const newOnline = firstTime(`${u.id}:online`);
+    const newGame = ev.type === 2 && gameKey ? firstTime(gameKey) : false;
+    if (n.online !== false && newOnline)
+      toast(`${name} ist online`, ev.type === 2 ? `Spielt ${ev.gameName}` : ev.type === 3 ? 'In Roblox Studio' : 'Auf Roblox', u.id);
+    else if (n.game !== false && newGame) toast(`${name} spielt jetzt`, ev.gameName, u.id);
+  } else if (ev.kind === 'game') {
+    if (firstTime(gameKey) && n.game !== false) toast(`${name} spielt jetzt`, ev.gameName, u.id);
+  } else if (ev.kind === 'offline' && n.offline && firstTime(`${u.id}:offline`)) {
+    toast(`${name} ist offline`, '', u.id);
+  }
+}
+
+function notifyTogether(g) {
+  if (!firstTime('together:' + g.key)) return;
+  const names = g.ids.map((id) => state.users[id].displayName);
+  const who = names.length > 2 ? names.slice(0, -1).join(', ') + ' und ' + names.at(-1) : names.join(' und ');
+  toast('Spielen zusammen', `${who} spielen gerade ${g.gameName}`, g.ids[0]);
+}
+
+const fmtDur = (ms) => { const m = Math.round(ms / 60000); return m < 60 ? `${m} Min.` : `${Math.floor(m / 60)} Std.${m % 60 ? ` ${m % 60} Min.` : ''}`; };
+const fmtDay = (t) => new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
+
+// Sunday from 20:00 on: one recap per week (sent at the first poll after that time)
+function maybeSendRecap() {
+  if (!state.settings.webhook || state.settings.recap === false) return;
+  const monday = L.recapDue(Date.now(), state.lastRecap);
+  if (monday == null) return;
+  state.lastRecap = Date.now();
+  sendRecap(monday);
+}
+
+const plain = (t) => String(t).replace(/[*_~`|>]/g, ''); // keep Discord markdown from breaking the layout
+async function sendRecap(monday = L.weekStart(Date.now())) {
+  const to = Math.min(Date.now(), L.addDays(monday, 7));
+  const rows = L.weeklyRecap(state.sessions, Object.values(state.users), monday, to).slice(0, 15);
+  const lines = rows.map((r, i) => `${i < 3 ? ['🥇', '🥈', '🥉'][i] : '•'} **${plain(r.name)}**: ${fmtDur(r.online)} online, ${fmtDur(r.inGame)} im Spiel${r.top ? ` · meistgespielt: ${plain(r.top)}` : ''}`);
+  return sendWebhook(`Wochenrückblick ${fmtDay(monday)}–${fmtDay(to - 1)}`, lines.length ? lines.join('\n') : 'Diese Woche war niemand online.');
+}
+
+let hookQueue = Promise.resolve();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function sendWebhook(title, body, img) {
+  const run = hookQueue.then(() => postWebhook(title, body, img, true));
+  hookQueue = run.then(() => sleep(1100), () => sleep(1100));
+  return run;
+}
+
+async function postWebhook(title, body, img, retry) {
+  const url = state.settings.webhook;
+  if (!url || !L.WEBHOOK_RE.test(url)) return false;
+  try {
+    const r = await fetch(url, {
+      method: 'POST', signal: AbortSignal.timeout(10000), headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'Roblox Tracker', allowed_mentions: { parse: [] }, embeds: [{ title, description: body ? body.slice(0, 4000) : undefined, color: 0x3987e5, thumbnail: img ? { url: img } : undefined, timestamp: new Date().toISOString() }] }),
+    });
+    if (r.status === 429 && retry) {
+      const wait = Math.min(30, Number((await r.json().catch(() => ({}))).retry_after) || 2);
+      await sleep(wait * 1000);
+      return postWebhook(title, body, img, false);
+    }
+    if (!r.ok) log('warn', 'Discord webhook answered', r.status);
+    return r.ok;
+  } catch (e) { log('warn', 'Discord webhook failed', e); return false; }
+}
+
+function toast(title, body, userId) {
+  if (state.settings.discordNotify !== false) sendWebhook(title, body, state.users[userId]?.avatarUrl);
+  if (state.settings.winNotify === false || !Notification.isSupported()) return;
+  const t = new Notification({ title, body, icon: icon(64), silent: false });
+  t.on('click', () => { show(); win.webContents.send('select', userId); });
+  t.show();
+}
+
+// ---------- Window & tray ----------
+const iconImg = nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon.png'));
+const icon = (size) => iconImg.resize({ width: size, height: size, quality: 'best' });
+
+function createWindow(hidden) {
+  win = new BrowserWindow({
+    width: 1180, height: 780, minWidth: 900, minHeight: 600, show: !hidden,
+    backgroundColor: '#121211', icon: icon(64), title: 'Roblox Tracker', autoHideMenuBar: true,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  win.loadFile(path.join(__dirname, 'index.html'));
+  win.on('close', (e) => { if (!quitting) { e.preventDefault(); win.hide(); } });
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+}
+function show() { win.show(); win.focus(); }
+
+function createTray() {
+  tray = new Tray(icon(16));
+  tray.setToolTip('Roblox Tracker');
+  trayMenu();
+  tray.on('click', show);
+}
+function trayMenu() {
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Öffnen', click: show },
+    { label: 'Mini-Widget', click: openWidget },
+    { type: 'separator' },
+    { label: 'Windows-Benachrichtigungen', type: 'checkbox', checked: state.settings.winNotify !== false, click: (i) => { state.settings.winNotify = i.checked; save(); push(); } },
+    { type: 'separator' },
+    { label: 'Beenden', click: () => { quitting = true; app.quit(); } },
+  ]));
+}
+
+function applyAutostart() {
+  if (!app.isPackaged) return; // never register the dev electron.exe
+  app.setLoginItemSettings({
+    openAtLogin: !!state.settings.autostart,
+    path: process.env.PORTABLE_EXECUTABLE_FILE || process.execPath,
+    args: ['--hidden'],
+  });
+}
+
+function openWidget() {
+  if (widget && !widget.isDestroyed()) { widget.show(); widget.focus(); return; }
+  const b = state.settings.widgetBounds;
+  widget = new BrowserWindow({
+    width: b?.width || 300, height: b?.height || 420, x: b?.x, y: b?.y, minWidth: 220, minHeight: 160,
+    alwaysOnTop: state.settings.widgetPin !== false, backgroundColor: '#121211', icon: icon(64),
+    title: 'Roblox Tracker – Online', autoHideMenuBar: true, skipTaskbar: false,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  widget.loadFile(path.join(__dirname, 'widget.html'));
+  widget.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  widget.webContents.on('will-navigate', (e) => e.preventDefault());
+  widget.on('close', () => { state.settings.widgetBounds = widget.getBounds(); save(); });
+}
+
+// ---------- Updates from GitHub releases ----------
+let update = null; // { version, url, sha256 } when a newer version is waiting
+const GH_HEADERS = { Accept: 'application/vnd.github+json', 'User-Agent': 'roblox-tracker-app' };
+const githubFile = (url) => { try { const u = new URL(url); return u.protocol === 'https:' && u.hostname === 'github.com'; } catch { return false; } };
+
+/** Looks at the latest release (on start, hourly, and on "Nach Updates suchen"). GitHub allows 60 such calls per hour. */
+async function checkUpdate() {
+  if (!UPDATE_REPO) return null;
+  try {
+    const r = await fetch(`https://api.github.com/repos/${UPDATE_REPO}/releases/latest`, { headers: GH_HEADERS, signal: AbortSignal.timeout(15000) });
+    if (!r.ok) throw new Error(`GitHub ${r.status}`);
+    const rel = await r.json();
+    const version = String(rel.tag_name || '').replace(/^v/, '');
+    const exe = rel.assets?.find((a) => /\.exe$/i.test(a.name));
+    const info = rel.assets?.find((a) => a.name === 'latest.json');
+    if (L.isNewer(version, app.getVersion()) && exe && info && githubFile(exe.browser_download_url) && githubFile(info.browser_download_url)) {
+      const meta = await (await fetch(info.browser_download_url, { signal: AbortSignal.timeout(15000) })).json();
+      update = /^[0-9a-f]{64}$/.test(meta.sha256) ? { version, url: exe.browser_download_url, sha256: meta.sha256 } : null;
+    } else update = null;
+  } catch (e) { log('warn', 'update check failed', e); } // keep what we knew; try again next hour
+  push();
+  return update ? update.version : null;
+}
+
+async function installUpdate() {
+  if (!update) return { error: 'Kein Update gefunden.' };
+  if (!app.isPackaged) return { error: 'Updates gehen nur in der installierten App, nicht im Entwicklungsmodus.' };
+  let buf;
+  try {
+    const r = await fetch(update.url, { signal: AbortSignal.timeout(10 * 60 * 1000) }); // ~120 MB
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    buf = Buffer.from(await r.arrayBuffer());
+  } catch (e) { log('warn', 'update download failed', e); return { error: 'Download hat nicht geklappt. Internet prüfen und nochmal versuchen.' }; }
+  const hash = require('crypto').createHash('sha256').update(buf).digest('hex');
+  if (hash !== update.sha256) { log('error', 'update file hash mismatch', update.version); return { error: 'Die Update-Datei ist beschädigt oder unvollständig. Bitte später nochmal versuchen.' }; }
+  const file = path.join(app.getPath('temp'), `Roblox-Tracker-Setup-${update.version}.exe`);
+  fs.writeFileSync(file, buf);
+  save();
+  log('info', 'installing update', app.getVersion(), '->', update.version);
+  // silent install, then the installer starts the new version again
+  require('child_process').spawn(file, ['--updated', '/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
+  quitting = true;
+  setTimeout(() => app.quit(), 300);
+  return { ok: true };
+}
+
+const push = () => {
+  for (const w of [win, widget]) if (w && !w.isDestroyed()) w.webContents.send('update');
+};
+
+// ---------- IPC for the UI ----------
+const startOfDay = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+
+ipcMain.handle('state', () => {
+  const { cookieEnc, ...settings } = state.settings; // never hand the cookie to the window
+  const seen = L.lastSeen(state.sessions);
+  const now = Date.now(), recent = recentForPrediction(now); // trends only need the last 4 weeks
+  return { users: Object.values(state.users).map(({ openSession, ...u }) => ({ ...u, lastSeen: seen[u.id] || null, trend: L.activityTrend(recent, u.id, now, u.added) })), lastError: state.lastError, settings, authUser: state.authUser || null, version: app.getVersion(), update: update ? update.version : null };
+});
+
+async function doLogin(raw) {
+  let c = typeof raw === 'string' ? raw.trim().replace(/^\.ROBLOSECURITY=/, '') : '';
+  // a real cookie is one long token; anything with spaces, ; or line breaks is a wrong paste (and would break the header)
+  if (c.length < 100 || c.length > 4000 || /[\s;,]/.test(c)) return { error: 'Das sieht nicht wie der .ROBLOSECURITY-Wert aus. Bitte den kompletten Wert kopieren.' };
+  if (!(await safeStorage.isAsyncEncryptionAvailable())) return { error: 'Windows-Verschlüsselung ist nicht verfügbar, deshalb speichere ich den Login nicht.' };
+  R.setAuth(c, () => {});
+  let me;
+  try { me = await R.getAuthUser(); } catch (e) {
+    log('warn', 'login check failed', e);
+    R.setAuth(null);
+    return { error: e.status === 401 ? 'Roblox kennt diesen Login nicht (abgelaufen oder falsch kopiert).' : `Roblox nicht erreichbar (${e.message})` };
+  }
+  R.setAuth(c, loginExpired);
+  state.settings.cookieEnc = (await safeStorage.encryptStringAsync(c)).toString('base64');
+  state.authUser = { id: me.id, name: me.name, displayName: me.displayName };
+  if (state.lastError?.includes('Login')) state.lastError = null;
+  save();
+  push();
+  return { user: state.authUser };
+}
+ipcMain.handle('login', (_e, raw) => doLogin(raw));
+
+// Login window: the real roblox.com login page; we only pick up the cookie Roblox sets afterwards.
+const LOGIN_PARTITION = 'roblox-login'; // no "persist:" = kept in memory only, nothing left on disk
+let loginWin = null;
+const robloxPage = (url) => { try { const u = new URL(url); return u.protocol === 'https:' && (u.hostname === 'roblox.com' || u.hostname.endsWith('.roblox.com')); } catch { return false; } };
+
+ipcMain.handle('login-window', () => {
+  if (loginWin) { loginWin.focus(); return { error: 'Das Login-Fenster ist schon offen.' }; }
+  const ses = session.fromPartition(LOGIN_PARTITION);
+  return new Promise((resolve) => {
+    let done = false;
+    loginWin = new BrowserWindow({
+      width: 520, height: 760, parent: win, modal: false, backgroundColor: '#ffffff', autoHideMenuBar: true, icon: icon(64),
+      title: 'Roblox-Login – www.roblox.com',
+      webPreferences: { partition: LOGIN_PARTITION, contextIsolation: true, nodeIntegration: false, sandbox: true },
+    });
+    // plain Chrome user agent, some login pages refuse "Electron"
+    loginWin.webContents.setUserAgent(loginWin.webContents.getUserAgent().replace(/\s(Electron|roblox-tracker|Roblox Tracker)\/\S+/g, ''));
+    // only roblox.com in the main frame, so nobody can swap in a fake login page; captcha iframes are fine
+    const guard = (e, url) => { if (!robloxPage(url)) { e.preventDefault(); shell.openExternal(url); } };
+    loginWin.webContents.on('will-navigate', guard);
+    loginWin.webContents.on('will-redirect', guard);
+    loginWin.webContents.setWindowOpenHandler(({ url }) => { if (url.startsWith('https://')) shell.openExternal(url); return { action: 'deny' }; });
+    loginWin.webContents.on('page-title-updated', (e) => {
+      e.preventDefault();
+      loginWin.setTitle('Roblox-Login – ' + new URL(loginWin.webContents.getURL()).hostname);
+    });
+
+    const finish = async (result) => {
+      if (done) return;
+      done = true;
+      ses.cookies.removeListener('changed', onCookie);
+      if (loginWin && !loginWin.isDestroyed()) loginWin.destroy();
+      loginWin = null;
+      await ses.clearStorageData().catch(() => {});
+      resolve(result);
+    };
+    let captured = false; // Roblox may set the cookie several times in a row
+    const onCookie = (_e, cookie, _cause, removed) => {
+      if (captured) return;
+      if (!removed && cookie.name === '.ROBLOSECURITY' && cookie.value && robloxPage('https://' + cookie.domain.replace(/^\./, ''))) {
+        captured = true;
+        doLogin(cookie.value).then(finish);
+      }
+    };
+    ses.cookies.on('changed', onCookie);
+    loginWin.on('closed', () => finish({ cancelled: true }));
+    loginWin.loadURL('https://www.roblox.com/login');
+  });
+});
+
+ipcMain.handle('logout', () => { logout(); save(); push(); });
+
+ipcMain.handle('friends', async () => {
+  if (!state.authUser) return { error: 'login' };
+  try {
+    const ids = await R.getFriendIds(state.authUser.id);
+    const [users, thumbs] = await Promise.all([R.getUsers(ids), R.getThumbs(ids).catch(() => ({}))]);
+    return { friends: users.map((u) => ({ id: u.id, name: u.name, displayName: u.displayName, avatarUrl: thumbs[u.id] || null, tracked: !!state.users[u.id] })).sort((a, b) => a.displayName.localeCompare(b.displayName)) };
+  } catch (e) {
+    log('warn', 'friends list failed', e);
+    return { error: `Freundesliste konnte nicht geladen werden (${e.message}).` };
+  }
+});
+
+ipcMain.handle('add-ids', async (_e, ids) => {
+  if (!Array.isArray(ids) || ids.length > 500 || !ids.every((i) => Number.isInteger(i) && i > 0)) return { error: 'Ungültige Auswahl.' };
+  let users;
+  try { users = await R.getUsers(ids); } catch (e) { return { error: `Roblox nicht erreichbar (${e.message})` }; }
+  return addFound(users, []);
+});
+
+ipcMain.handle('add-user', async (_e, text) => {
+  if (typeof text === 'string' && text.length > 3000) return { error: 'Das sind zu viele auf einmal. Bitte höchstens 100 Namen pro Mal.' };
+  const list = typeof text === 'string' ? L.parseNames(text) : [];
+  if (!list.length) return { error: 'Bitte mindestens einen Namen oder eine ID eingeben.' };
+  let res;
+  try { res = await R.findUsers(list); } catch (e) { return { error: `Roblox nicht erreichbar (${e.message})` }; }
+  return addFound(res.found, res.missing);
+});
+
+async function addFound(found, missing) {
+  const fresh = found.filter((u) => !state.users[u.id]);
+  const thumbs = fresh.length ? await R.getThumbs(fresh.map((u) => u.id)).catch(() => ({})) : {};
+  for (const u of fresh) {
+    state.users[u.id] = { id: u.id, name: u.name, displayName: u.displayName, avatarUrl: thumbs[u.id] || null, notify: { online: true, offline: false, game: true }, live: { type: 0 }, openSession: null, added: Date.now() };
+  }
+  save();
+  if (fresh.length) await poll();
+  return { added: fresh.map((u) => u.displayName), already: found.filter((u) => !fresh.includes(u)).map((u) => u.displayName), missing, id: found[0]?.id };
+}
+
+ipcMain.handle('set-fav', (_e, id, fav) => {
+  if (!state.users[id]) return;
+  state.users[id].fav = !!fav;
+  save();
+  push();
+});
+
+ipcMain.handle('game-info', (_e, universeId) => (Number.isInteger(universeId) ? R.getGameInfo(universeId).catch(() => null) : null));
+
+ipcMain.handle('test-webhook', () => sendWebhook('Test von Roblox Tracker', 'Wenn du das siehst, kommen Meldungen auch aufs Handy. 🎉'));
+
+ipcMain.handle('remove-user', (_e, id) => {
+  const u = state.users[id];
+  if (!u) return;
+  if (u.openSession != null) state.sessions[u.openSession].end = Date.now();
+  delete state.users[id]; // history stays, re-adding the person brings it back
+  save();
+  push();
+});
+
+ipcMain.handle('set-notify', (_e, id, n) => {
+  if (!state.users[id]) return;
+  state.users[id].notify = { online: !!n.online, offline: !!n.offline, game: !!n.game };
+  save();
+});
+
+ipcMain.handle('set-settings', (_e, s) => {
+  if ('webhook' in s) {
+    const w = String(s.webhook || '').trim();
+    if (w && !L.WEBHOOK_RE.test(w)) return { error: 'Das ist kein gültiger Discord-Webhook-Link.' };
+    state.settings.webhook = w;
+  }
+  if ('together' in s) state.settings.together = !!s.together;
+  if ('recap' in s) state.settings.recap = !!s.recap;
+  for (const k of ['winNotify', 'discordNotify', 'onceDaily', 'gameUpdates', 'itemAlerts']) if (k in s) state.settings[k] = !!s[k];
+  if ('winNotify' in s && tray) trayMenu();
+  if ('autostart' in s) state.settings.autostart = !!s.autostart;
+  applyAutostart();
+  save();
+  return { ok: true };
+});
+
+const gameIcons = new Map(); // universeId -> {url, t}; icons rarely change
+async function withIcons(list) {
+  const now = Date.now();
+  const need = [...new Set(list.map((g) => g.universeId).filter((id) => id && !(gameIcons.get(id)?.t > now - DAY)))];
+  if (need.length) {
+    const icons = await R.getGameIcons(need).catch(() => ({}));
+    for (const id of need) if (icons[id]) gameIcons.set(id, { url: icons[id], t: now });
+  }
+  return list.map((g) => ({ ...g, icon: gameIcons.get(g.universeId)?.url || null }));
+}
+
+const meId = () => state.authUser?.id || state.settings.meId || null;
+
+/** Only the last 29 days of detailed sessions: everything the online prediction needs, much smaller than a year. */
+const recentForPrediction = (now) => { const from = L.addDays(startOfDay(now), -29); return state.sessions.filter((x) => !x.c && x.end > from); };
+
+/** Together time with names, for "Mit wem spiele ich am meisten?" (archive only for "all time"). */
+async function togetherList(me, from, to, includeArchive) {
+  let list = L.togetherTime(state.sessions, me, from, to);
+  if (includeArchive) list = L.mergeTogether(list, state.archive.together[me]);
+  list = list.filter((t) => state.users[t.id]).slice(0, 15);
+  const tops = await withIcons(list.map((t) => t.games[0]));
+  return list.map((t, i) => ({ id: t.id, ms: t.ms, name: state.users[t.id].displayName, avatarUrl: state.users[t.id].avatarUrl, top: tops[i] }));
+}
+
+// Daily: sessions older than 60 days become day blocks; longest stretches and together time are archived first.
+const COMPACT_AFTER_DAYS = 60;
+function compact() {
+  const cutoff = L.addDays(startOfDay(Date.now()), -COMPACT_AFTER_DAYS);
+  const r = L.compactSessions(state.sessions, cutoff);
+  if (!r.old.length) return 0;
+  for (const [id, b] of Object.entries(L.longestStretches(r.old))) {
+    if (!state.archive.longest[id] || b.ms > state.archive.longest[id].ms) state.archive.longest[id] = b;
+  }
+  const me = meId();
+  if (me) L.addTogether((state.archive.together[me] ??= {}), L.togetherTime(r.old, me, 0, Infinity));
+  // open sessions are recent and survive; their array index changes, so point at them again
+  const open = Object.values(state.users).filter((u) => u.openSession != null).map((u) => [u, state.sessions[u.openSession]]);
+  state.sessions = r.sessions;
+  const idx = new Map(state.sessions.map((x, i) => [x, i]));
+  for (const [u, sess] of open) u.openSession = idx.has(sess) ? idx.get(sess) : null;
+  save();
+  log('info', 'compacted', r.old.length, 'old sessions into', r.sessions.filter((x) => x.c).length, 'day blocks');
+  return r.old.length;
+}
+
+ipcMain.handle('stats', async (_e, id, days) => {
+  id = Number(id);
+  const now = Date.now(), today = startOfDay(now);
+  const from = Number(days) === 0 ? 0 : L.addDays(today, -(days - 1)); // 0 = everything since tracking started
+  const me = meId();
+  const tog = me && me !== id ? (await togetherList(me, from, now, Number(days) === 0)).find((t) => t.id === id) || { ms: 0 } : null;
+  const u = state.users[id];
+  return {
+    together: tog,
+    predict: u && !u.live?.type ? L.predictOnline(recentForPrediction(now), id, now, u.added) : null,
+    totals: L.totals(state.sessions, id, from, now),
+    games: await withIcons(L.timeByGame(state.sessions, id, from, now)),
+    timeline: Array.from({ length: 7 }, (_, i) => { const d = L.addDays(today, -i); return { day: d, segments: L.daySegments(state.sessions, id, d) }; }),
+    hours: L.hourProfile(state.sessions, [id], L.addDays(today, -13), now),
+    trackedSince: state.users[id]?.added || null,
+    records: L.records(state.sessions, id, now, state.archive.longest[id]),
+  };
+});
+
+ipcMain.handle('best-time', () => {
+  const now = Date.now(), from = L.addDays(startOfDay(now), -13);
+  const ids = Object.keys(state.users).map(Number);
+  const recent = state.sessions.filter((s) => s.end > from); // 14 days instead of the whole year, once
+  const all = ids.map((id) => ({ id, name: state.users[id].displayName, hours: L.hourProfile(recent, [id], from, now) }));
+  const sum = (p) => p.hours.reduce((a, v) => a + v, 0);
+  // only people who were online in these 14 days; most active first
+  const people = all.filter((p) => sum(p) > 0).sort((a, b) => sum(b) - sum(a));
+  return { all: L.hourProfile(recent, ids, from, now), people, hidden: all.length - people.length };
+});
+
+ipcMain.handle('set-tray', (_e, dataUrl, tip) => {
+  if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/png;base64,') || dataUrl.length > 200000) return;
+  tray?.setImage(nativeImage.createFromDataURL(dataUrl));
+  tray?.setToolTip(String(tip || 'Roblox Tracker').slice(0, 127));
+});
+ipcMain.handle('open-widget', () => openWidget());
+ipcMain.handle('check-update', () => checkUpdate());
+ipcMain.handle('log-error', (_e, msg) => log('error', 'window', String(msg).slice(0, 2000)));
+ipcMain.handle('copy-log', async () => {
+  const text = `Roblox Tracker ${app.getVersion()} · Windows ${require('os').release()} · ${Object.keys(state.users).length} Personen · Login: ${state.authUser ? 'ja' : 'nein'}\n${tail(200) || '(Protokoll ist leer)'}`;
+  await clipboard.writeText(text); // may be async in newer Electron
+  return text.split('\n').length - 1;
+});
+ipcMain.handle('open-logs', () => { const d = logDir(); if (d) shell.openPath(d); });
+ipcMain.handle('backups', () => ({ list: listBackups(), dir: backupDir() }));
+ipcMain.handle('backup-now', () => dailyBackup(true));
+ipcMain.handle('restore-backup', (_e, name) => restoreBackup(name));
+ipcMain.handle('open-backups', () => { const d = backupDir(); if (d) shell.openPath(d); });
+ipcMain.handle('game-icons', async (_e, ids) => {
+  if (!Array.isArray(ids)) return {};
+  const list = await withIcons(ids.filter((i) => Number.isInteger(i) && i > 0).slice(0, 100).map((universeId) => ({ universeId })));
+  return Object.fromEntries(list.map((g) => [g.universeId, g.icon]));
+});
+// ---------- Mutual friends (needs login) ----------
+let myFriends = { t: 0, ids: null }; // own friend list, cached 10 min
+ipcMain.handle('mutual', async (_e, id) => {
+  id = Number(id);
+  if (!state.authUser) return { error: 'login' };
+  if (id === state.authUser.id) return { self: true };
+  try {
+    if (!myFriends.ids || Date.now() - myFriends.t > 10 * 60 * 1000) myFriends = { t: Date.now(), ids: await R.getFriendIds(state.authUser.id) };
+    let theirs;
+    try { theirs = await R.getFriendIds(id); } catch (e) {
+      if (e.status === 403 || e.status === 401) return { error: 'private' };
+      throw e;
+    }
+    const mine = new Set(myFriends.ids);
+    const ids = theirs.filter((x) => mine.has(x));
+    if (!ids.length) return { total: 0, list: [] };
+    const shown = ids.slice(0, 100);
+    const [users, thumbs] = await Promise.all([R.getUsers(shown), R.getThumbs(shown).catch(() => ({}))]);
+    const list = users.map((u) => ({ id: u.id, name: u.displayName, user: u.name, avatarUrl: thumbs[u.id] || null, tracked: !!state.users[u.id] }))
+      .sort((a, b) => b.tracked - a.tracked || a.name.localeCompare(b.name));
+    const more = ids.length > shown.length;
+    return { total: more ? ids.length : list.length, more, list }; // deleted accounts drop out of the list and the count
+  } catch (e) {
+    log('warn', 'mutual friends failed', e);
+    return { error: e.status === 429 ? 'busy' : 'failed' };
+  }
+});
+
+// ---------- Markt (limiteds, prices, watchlist) ----------
+// Daily RAP snapshots of all limiteds live in their own file, so data.json stays small.
+const marketFile = () => path.join(app.getPath('userData'), 'market.json');
+let market = { snaps: {} };
+function loadMarket() {
+  try { market = JSON.parse(fs.readFileSync(marketFile(), 'utf8')); } catch { market = {}; }
+  market.snaps ??= {};
+}
+function saveMarket() {
+  try { fs.writeFileSync(marketFile() + '.tmp', JSON.stringify(market)); fs.renameSync(marketFile() + '.tmp', marketFile()); }
+  catch (e) { log('warn', 'market save failed', e); }
+}
+
+let roli = { t: 0, items: null }; // Rolimons, at most every 10 minutes
+async function rolimons() {
+  if (roli.items && Date.now() - roli.t < 10 * 60 * 1000) return roli.items;
+  try {
+    roli = { t: Date.now(), items: L.parseRolimons(await R.getRolimons()) };
+    const key = L.dayKey(Date.now());
+    if (!market.snaps[key]) { // one snapshot per day, the last 15 days are kept
+      market.snaps[key] = Object.fromEntries(Object.values(roli.items).map((i) => [i.id, i.rap]));
+      for (const k of Object.keys(market.snaps).sort().slice(0, -15)) delete market.snaps[k];
+      saveMarket();
+    }
+  } catch (e) {
+    log('warn', 'Rolimons failed', e);
+    if (!roli.items) throw e;
+  }
+  return roli.items;
+}
+
+/** Current price per asset: cheapest resale offer, otherwise the shop price while it is still for sale. */
+async function currentPrices(ids) {
+  const out = {};
+  for (const d of await R.getCatalogDetails(ids)) {
+    out[d.id] = d.lowestPrice || d.lowestResalePrice || (d.unitsAvailableForConsumption !== 0 && d.price > 0 ? d.price : 0);
+  }
+  return out;
+}
+
+async function thumbsFor(ids) { return ids.length ? R.getAssetThumbs([...new Set(ids)]).catch(() => ({})) : {}; }
+const watched = () => new Set((state.watch || []).map((w) => w.assetId));
+
+ipcMain.handle('market-mine', async () => {
+  const me = meId();
+  if (!me) return { error: 'no-me' };
+  let inv, items = {};
+  try { inv = await R.getCollectibles(me); } catch (e) { log('warn', 'market inventory failed', e); return { error: 'failed' }; }
+  if (inv.private) return { error: 'private' };
+  try { items = await rolimons(); } catch { /* still show the inventory without Rolimons signals */ }
+  const now = Date.now(), w = watched();
+  const list = inv.items.map((i) => {
+    const r = items[i.assetId];
+    return { assetId: i.assetId, name: i.name, img: i.img, kind: i.kind, serial: i.serial, value: r?.value || i.value, rap: r?.rap ?? i.value,
+      signals: r ? { demand: r.demand, trend: r.trend, projected: r.projected, hyped: r.hyped, rare: r.rare } : null,
+      change: r ? L.priceChange(market.snaps, r.id, r.rap, now) : null, watched: w.has(i.assetId) };
+  }).sort((a, b) => b.value - a.value);
+  return { items: list, total: list.reduce((a, i) => a + i.value, 0), complete: inv.ugcChecked, roli: !!roli.items, days: Object.keys(market.snaps).length };
+});
+
+let dealCache = { t: 0, lowest: {} };
+ipcMain.handle('market-deals', async () => {
+  let items;
+  try { items = await rolimons(); } catch { return { error: 'Rolimons ist gerade nicht erreichbar. Später nochmal versuchen.' }; }
+  const now = Date.now(), w = watched();
+  const drops = L.findDrops(items, market.snaps, now).slice(0, 30);
+  if (now - dealCache.t > 15 * 60 * 1000) { // cheapest offers of the 300 most valuable limiteds, every 15 min
+    const top = Object.values(items).sort((a, b) => b.value - a.value).slice(0, 300).map((i) => i.id);
+    try { dealCache = { t: now, lowest: await currentPrices(top) }; } catch (e) { log('warn', 'deal prices failed', e); }
+  }
+  const deals = L.findDeals(items, dealCache.lowest).slice(0, 30);
+  const thumbs = await thumbsFor([...drops, ...deals].map((i) => i.id));
+  const pack = (i) => ({ ...i, assetId: i.id, img: thumbs[i.id] || null, watched: w.has(i.id) });
+  return { drops: drops.map(pack), deals: deals.map(pack), days: Object.keys(market.snaps).length, dealsTime: dealCache.t || null };
+});
+
+let newCache = { t: 0, list: null };
+ipcMain.handle('market-new', async () => {
+  if (!newCache.list || Date.now() - newCache.t > 10 * 60 * 1000) {
+    try {
+      const details = (await R.getCatalogDetails(await R.searchNewCollectibles())).filter((d) => d.totalQuantity >= 10); // no one-off items
+      const thumbs = await thumbsFor(details.map((d) => d.id));
+      newCache = { t: Date.now(), list: details.map((d) => ({ assetId: d.id, name: d.name, creator: d.creatorName, price: d.price || 0, left: d.unitsAvailableForConsumption ?? null, total: d.totalQuantity || null, created: d.itemCreatedUtc, resale: d.lowestResalePrice || 0, img: thumbs[d.id] || null })) };
+    } catch (e) { log('warn', 'new items failed', e); if (!newCache.list) return { error: 'Der Katalog ist gerade nicht erreichbar.' }; }
+  }
+  const w = watched();
+  return { items: newCache.list.map((i) => ({ ...i, watched: w.has(i.assetId) })), time: newCache.t };
+});
+
+ipcMain.handle('market-item', async (_e, id) => {
+  id = Number(id);
+  if (!Number.isInteger(id) || id <= 0) return { error: 'Ungültiges Item.' };
+  let items = {};
+  try { items = await rolimons(); } catch { /* without Rolimons: no signals */ }
+  const r = items[id] || null;
+  const [details, thumbs, resale] = await Promise.all([
+    R.getCatalogDetails([id]).then((d) => d[0] || null).catch(() => null),
+    thumbsFor([id]),
+    r ? R.getResaleData(id).catch(() => null) : Promise.resolve(null), // only classic limiteds have a sales history
+  ]);
+  const ours = Object.entries(market.snaps).sort().map(([day, m]) => (m[id] > 0 ? { t: Date.parse(day + 'T12:00:00'), v: m[id] } : null)).filter(Boolean);
+  const pts = (list) => (list || []).map((p) => ({ t: Date.parse(p.date), v: p.value })).filter((p) => p.v > 0).sort((a, b) => a.t - b.t);
+  return {
+    assetId: id, name: r?.name || details?.name || 'Item', acronym: r?.acronym || '', img: thumbs[id] || null,
+    value: r?.value || 0, rap: r?.rap || 0, signals: r ? { demand: r.demand, trend: r.trend, projected: r.projected, hyped: r.hyped, rare: r.rare } : null,
+    lowest: details ? details.lowestPrice || details.lowestResalePrice || 0 : 0, classic: !!r,
+    ugc: details?.itemRestrictions?.includes('Collectible') || false,
+    left: details?.unitsAvailableForConsumption ?? null, total: details?.totalQuantity ?? null,
+    ours, history: resale ? { prices: pts(resale.priceDataPoints), volumes: pts(resale.volumeDataPoints), sales: resale.sales } : null,
+    watched: watched().has(id), change: r ? L.priceChange(market.snaps, id, r.rap, Date.now()) : null,
+  };
+});
+
+// watchlist: { assetId, name, target }
+ipcMain.handle('watch-list', async () => {
+  const list = state.watch || [];
+  if (!list.length) return { items: [] };
+  let prices = {};
+  try { prices = await currentPrices(list.map((w) => w.assetId)); } catch (e) { log('warn', 'watch prices failed', e); }
+  const thumbs = await thumbsFor(list.map((w) => w.assetId));
+  return { items: list.map((w) => ({ ...w, price: prices[w.assetId] || 0, img: thumbs[w.assetId] || null })) };
+});
+ipcMain.handle('watch-add', (_e, item) => {
+  const id = Number(item?.assetId), target = Math.max(0, Math.round(Number(item?.target) || 0));
+  if (!Number.isInteger(id) || id <= 0) return;
+  state.watch ??= [];
+  if (!state.watch.some((w) => w.assetId === id)) state.watch.push({ assetId: id, name: String(item.name || 'Item').slice(0, 100), target, added: Date.now() });
+  save();
+});
+ipcMain.handle('watch-remove', (_e, id) => { state.watch = (state.watch || []).filter((w) => w.assetId !== Number(id)); save(); });
+ipcMain.handle('watch-target', (_e, id, target) => {
+  const w = (state.watch || []).find((x) => x.assetId === Number(id));
+  if (w) { w.target = Math.max(0, Math.round(Number(target) || 0)); save(); }
+});
+
+/** Hourly: news about your own classic limiteds (value change, projected, RAP drop). */
+async function checkMyItems() {
+  const me = meId();
+  if (!me) return;
+  let ids, items;
+  try { [ids, items] = await Promise.all([R.getClassicCollectibleIds(me), rolimons()]); } catch (e) { log('warn', 'own item check failed', e); return; }
+  const { alerts, next } = L.ownItemAlerts(state.myItems || {}, items, ids);
+  state.myItems = next;
+  const rsTxt = (n) => `${Math.round(n).toLocaleString('de-DE')} R$`;
+  for (const a of alerts) {
+    const text = a.kind === 'value' ? `Rolimons hat den Wert geändert: ${rsTxt(a.from)} → ${rsTxt(a.to)} (${a.to > a.from ? '+' : ''}${Math.round(((a.to - a.from) / a.from) * 100)} %)`
+      : a.kind === 'projected' ? 'ist jetzt als „projected“ markiert: der Preis ist wohl künstlich hochgetrieben'
+      : `RAP ist um ${Math.round((1 - a.to / a.from) * 100)} % gefallen: ${rsTxt(a.from)} → ${rsTxt(a.to)}`;
+    addEvent({ kind: 'item', gameName: a.name, text });
+    if (state.settings.itemAlerts !== false && firstTime(`item:${a.id}:${a.kind}`)) toast(`Dein Limited: ${a.name}`, text, null);
+  }
+  save();
+}
+
+/** Every 15 min: tell when something on the watchlist is at or below the wish price (once a day per item). */
+async function checkWatch() {
+  const list = state.watch || [];
+  if (!list.length) return;
+  let prices;
+  try { prices = await currentPrices(list.map((w) => w.assetId)); } catch (e) { log('warn', 'watch check failed', e); return; }
+  for (const a of L.watchAlerts(list, prices)) {
+    if (!firstTime('watch:' + a.assetId)) continue;
+    addEvent({ kind: 'deal', gameName: a.name, price: a.price, target: a.target });
+    toast(`${a.name} für ${a.price.toLocaleString('de-DE')} R$`, `Dein Wunschpreis: ${a.target.toLocaleString('de-DE')} R$. Auf Roblox ansehen?`, null);
+  }
+}
+
+// ---------- Freundeskreis (who plays with whom) ----------
+ipcMain.handle('graph', (_e, days) => {
+  const now = Date.now(), from = now - (Number(days) || 30) * DAY;
+  const edges = L.pairTogether(state.sessions.filter((x) => x.end > from), from, now)
+    .filter((p) => state.users[p.a] && state.users[p.b] && p.ms >= 15 * 60 * 1000)
+    .slice(0, 120);
+  const total = {};
+  for (const e of edges) { total[e.a] = (total[e.a] || 0) + e.ms; total[e.b] = (total[e.b] || 0) + e.ms; }
+  const nodes = Object.keys(total).map(Number).map((id) => ({ id, name: state.users[id].displayName, avatarUrl: state.users[id].avatarUrl, total: total[id], fav: !!state.users[id].fav }));
+  return { nodes, edges, alone: Object.keys(state.users).length - nodes.length };
+});
+
+// ---------- Home ----------
+ipcMain.handle('home', async () => {
+  const now = Date.now(), today = startOfDay(now);
+  const users = Object.values(state.users);
+  const pub = (u) => ({ id: u.id, name: u.displayName, avatarUrl: u.avatarUrl, fav: !!u.fav });
+  const online = users.filter((u) => u.live?.type)
+    .map((u) => ({ ...pub(u), type: u.live.type, gameName: u.live.gameName, universeId: u.live.universeId, placeId: u.live.placeId, since: u.live.since }))
+    .sort((a, b) => (b.type === 2) - (a.type === 2) || (b.fav - a.fav) || a.since - b.since);
+  const games = {};
+  for (const o of online) if (o.type === 2) (games[o.gameName] ??= { game: o.gameName, universeId: o.universeId, placeId: o.placeId, people: [] }).people.push(o);
+  const liveGames = Object.values(games).sort((a, b) => b.people.length - a.people.length).slice(0, 6);
+  const me = meId();
+  const mine = me && state.users[me] ? {
+    name: state.users[me].displayName,
+    live: state.users[me].live?.type || 0,
+    today: L.totals(state.sessions, me, today, now),
+    top: L.timeByGame(state.sessions, me, today, now)[0] || null,
+    records: L.records(state.sessions, me, now, state.archive.longest[me]),
+  } : null;
+  const events = (state.events || []).slice(-25).reverse()
+    .map((e) => ({ ...e, name: state.users[e.userId]?.displayName, avatarUrl: state.users[e.userId]?.avatarUrl, names: e.ids?.map((id) => state.users[id]?.displayName).filter(Boolean) }))
+    .filter((e) => e.name || e.names?.length || ['update', 'deal', 'item'].includes(e.kind));
+  // offline people who will probably come online within the next 3 hours
+  const recent = recentForPrediction(now);
+  const soon = users.filter((u) => !u.live?.type)
+    .map((u) => ({ ...pub(u), p: L.predictOnline(recent, u.id, now, u.added) }))
+    .filter((x) => (x.p.kind === 'first' || x.p.kind === 'later') && x.p.at - now <= 3 * 3600e3 && x.p.chance >= 0.4)
+    .sort((a, b) => a.p.at - b.p.at)
+    .slice(0, 8);
+  // regulars who have been away for days (sessions of the last ~7 weeks are enough to judge that)
+  const from7w = L.addDays(startOfDay(now), -50);
+  const recent50 = state.sessions.filter((x) => x.end > from7w);
+  const missing = users.filter((u) => !u.live?.type)
+    .map((u) => ({ ...pub(u), m: L.missingPerson(recent50, u.id, now, u.added) }))
+    .filter((x) => x.m)
+    .sort((a, b) => a.m.daysAway - b.m.daysAway);
+  const [onlineI, gamesI] = await Promise.all([withIcons(online), withIcons(liveGames)]);
+  return { total: users.length, online: onlineI, liveGames: gamesI, mine, events, soon, missing };
+});
+
+// ---------- Server browser ----------
+ipcMain.handle('server-games', async () => {
+  // quick picks: what you and your people played in the last 14 days
+  const now = Date.now();
+  const top = L.gamesOverview(state.sessions, Object.values(state.users), now - 14 * DAY, now).filter((g) => g.universeId).slice(0, 12);
+  if (!top.length) return [];
+  const info = await R.getGamesBasic(top.map((g) => g.universeId)).catch(() => []);
+  return withIcons(info);
+});
+ipcMain.handle('search-games', async (_e, q) => {
+  q = String(q || '').trim();
+  if (!q || q.length > 60) return [];
+  try { return await withIcons(await R.searchGames(q)); } catch (e) { log('warn', 'game search failed', e); return { error: 'Suche gerade nicht möglich.' }; }
+});
+ipcMain.handle('servers', async (_e, placeId) => {
+  const p = Number(placeId);
+  if (!Number.isInteger(p) || p <= 0) return { error: 'Ungültiges Spiel.' };
+  let raw;
+  try { raw = await R.getServers(p); } catch (e) {
+    log('warn', 'server list failed', e);
+    return { error: e.status === 429 ? 'Roblox bremst gerade. In einer Minute nochmal versuchen.' : 'Serverliste konnte nicht geladen werden.' };
+  }
+  const rated = L.rateServers(raw);
+  const friends = {};
+  for (const u of Object.values(state.users)) if (u.live?.gameId) (friends[u.live.gameId] ??= []).push(u.displayName);
+  const counts = rated.reduce((m, s) => ((m[s.label] = (m[s.label] || 0) + 1), m), {});
+  return { checked: raw.length, counts, servers: rated.slice(0, 60).map((s) => ({ ...s, friends: friends[s.id] || [] })), time: Date.now() };
+});
+
+ipcMain.handle('games', async (_e, days) => {
+  const now = Date.now(), from = now - (Number(days) || 7) * DAY;
+  const users = Object.values(state.users);
+  const live = {};
+  for (const u of users) if (u.live?.type === 2) (live[u.live.gameName] ??= { game: u.live.gameName, universeId: u.live.universeId, placeId: u.live.placeId, people: [] }).people.push({ id: u.id, name: u.displayName, avatarUrl: u.avatarUrl, gameId: u.live.gameId, joinPlaceId: u.live.joinPlaceId });
+  const liveList = Object.values(live).sort((a, b) => b.people.length - a.people.length);
+  const overview = L.gamesOverview(state.sessions, users, from, now).slice(0, 25);
+  const all = (await withIcons([...liveList, ...overview])).map((g) => ({ ...g, updatedAt: state.gameUpdated?.[g.universeId] || null }));
+  return { live: all.slice(0, liveList.length), overview: all.slice(liveList.length) };
+});
+ipcMain.handle('install-update', () => installUpdate());
+ipcMain.handle('widget-pin', (_e, pin) => {
+  state.settings.widgetPin = !!pin;
+  widget?.setAlwaysOnTop(!!pin);
+  save();
+});
+ipcMain.handle('focus-user', (_e, id) => { show(); win.webContents.send('select', Number(id)); });
+ipcMain.handle('send-recap', () => sendRecap());
+ipcMain.handle('set-me', (_e, id) => {
+  state.settings.meId = id ? Number(id) : null;
+  save();
+  push();
+});
+
+ipcMain.handle('my-week', async (_e, offset) => {
+  const meId = state.authUser?.id || state.settings.meId;
+  if (!meId) return { error: 'no-me' };
+  if (!state.users[meId]) return { error: 'not-tracked', meId };
+  if (offset === 'all') {
+    const now = Date.now(), since = state.users[meId].added || now;
+    return {
+      all: true,
+      me: state.users[meId],
+      totals: L.totals(state.sessions, meId, 0, now),
+      games: await withIcons(L.timeByGame(state.sessions, meId, 0, now)),
+      weeks: L.weekTotals(state.sessions, meId, since, now),
+      records: L.records(state.sessions, meId, now, state.archive.longest[meId]),
+      together: await togetherList(meId, 0, now, true),
+      trackedSince: since,
+    };
+  }
+  const monday = L.addDays(L.weekStart(Date.now()), 7 * (Number(offset) || 0));
+  const end = Math.min(Date.now(), L.addDays(monday, 7));
+  const prev = L.addDays(monday, -7);
+  return {
+    me: state.users[meId],
+    monday,
+    days: L.weekDays(state.sessions, meId, monday),
+    totals: L.totals(state.sessions, meId, monday, end),
+    prevTotals: L.totals(state.sessions, meId, prev, monday),
+    games: await withIcons(L.timeByGame(state.sessions, meId, monday, end)),
+    together: await togetherList(meId, monday, end, false),
+    trackedSince: state.users[meId].added,
+  };
+});
+
+ipcMain.handle('profile', (_e, id) => R.getProfile(Number(id)));
+ipcMain.handle('inventory', async (_e, id) => {
+  id = Number(id);
+  const inv = await R.getCollectibles(id);
+  if (!inv.private && inv.ugcChecked) { // only complete results go into the value history
+    L.addValuePoint(state.valueHistory, id, Date.now(), inv.items.reduce((a, i) => a + i.value, 0), inv.items.length);
+    save();
+  }
+  return { ...inv, history: state.valueHistory.filter((p) => p.userId === id) };
+});
+ipcMain.handle('changes', (_e, id) => {
+  id = Number(id);
+  const dir = avatarDir(id);
+  // local picture if we have one, the Roblox link only while it still works (~30 days), otherwise nothing
+  const pic = (file, url, t) => {
+    if (file) { try { return 'data:image/png;base64,' + fs.readFileSync(path.join(dir, path.basename(file))).toString('base64'); } catch { /* fall through */ } }
+    return url && Date.now() - t < 25 * DAY ? url : null;
+  };
+  return state.changes.filter((c) => c.userId === id).reverse()
+    .map((c) => (c.field === 'avatar' ? { ...c, from: pic(c.fromFile, c.from, c.time), to: pic(c.toFile, c.to, c.time) } : c));
+});
+ipcMain.handle('avatar-history', (_e, id) => {
+  id = Number(id);
+  const dir = avatarDir(id);
+  return (state.avatarHistory?.[id] || []).slice().reverse().map((a) => {
+    try { return { t: a.t, src: 'data:image/png;base64,' + fs.readFileSync(path.join(dir, path.basename(a.file))).toString('base64') }; } catch { return null; }
+  }).filter(Boolean);
+});
+
+ipcMain.handle('join-server', (_e, placeId, gameId) => {
+  const p = Number(placeId);
+  if (!Number.isInteger(p) || p <= 0 || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(gameId))) return false;
+  shell.openExternal(`roblox://experiences/start?placeId=${p}&gameInstanceId=${gameId}`);
+  return true;
+});
+
+ipcMain.handle('open-url', (_e, kind, id) => {
+  const n = Number(id);
+  if (!Number.isInteger(n) || n <= 0) return;
+  const urls = { game: `https://www.roblox.com/games/${n}`, user: `https://www.roblox.com/users/${n}/profile`, group: `https://www.roblox.com/communities/${n}`, item: `https://www.roblox.com/catalog/${n}` };
+  if (urls[kind]) shell.openExternal(urls[kind]);
+});
+
+// ---------- Start ----------
+app.on('second-instance', show);
+app.whenReady().then(() => {
+  initLog(path.join(app.getPath('userData'), 'logs'));
+  log('info', 'start', app.getVersion());
+  load();
+  loadMarket();
+  createWindow(process.argv.includes('--hidden'));
+  createTray();
+  applyAutostart();
+  restoreLogin().then(poll);
+  checkUpdate();
+  if (dailyBackup()) compact(); // compact only when today's backup exists
+  setInterval(() => { checkUpdate(); if (dailyBackup()) compact(); rolimons().catch(() => {}); checkMyItems(); }, 60 * 60 * 1000); // daily price snapshot even without opening the market
+  setTimeout(checkMyItems, 30 * 1000);
+  rolimons().catch(() => {});
+  checkProfiles();
+  setInterval(poll, POLL_MS);
+  setInterval(checkProfiles, PROFILE_MS);
+});
+app.on('before-quit', () => { quitting = true; if (state) save(); });
+app.whenReady().then(() => {
+  // the PC going to sleep or shutting down must not lose the last minutes
+  for (const ev of ['suspend', 'shutdown', 'lock-screen']) powerMonitor.on(ev, () => state && save());
+});
+app.on('window-all-closed', (e) => e.preventDefault());

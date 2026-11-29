@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- tilted blocky tile (Roblox-like feel, not the Roblox logo) with a pulse line and an online dot -->
+  <g transform="rotate(-12 256 266)">
+    <rect x="70" y="80" width="372" height="372" rx="64" fill="#262b38"/>
+    <rect x="70" y="80" width="372" height="372" rx="64" fill="none" stroke="#454c60" stroke-width="12"/>
+  </g>
+  <polyline points="112,282 194,282 226,196 266,356 300,240 322,282 400,282"
+            fill="none" stroke="#ffffff" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="404" cy="118" r="70" fill="#121211"/>
+  <circle cx="404" cy="118" r="54" fill="#0ca30c"/>
+</svg>
