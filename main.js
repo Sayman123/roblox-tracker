@@ -33,6 +33,10 @@ function load() {
   prepare();
 }
 
+// UI language: 'de' or 'en' (first start: from the Windows language)
+const T = (de, en) => (state.settings?.lang === 'en' ? en : de);
+const LOC = () => T('de-DE', 'en-GB');
+
 function prepare() {
   state.users ??= {};
   state.sessions ??= [];
@@ -50,6 +54,7 @@ function prepare() {
   // sessions from the last run already end at their last poll
   for (const u of Object.values(state.users)) { u.live = { type: 0 }; u.openSession = null; }
   state.outage = null;
+  state.settings.lang ??= /^de/i.test(app.getLocale() || '') ? 'de' : 'en';
 }
 
 async function restoreLogin() {
@@ -100,10 +105,10 @@ function dailyBackup(force) {
 
 async function restoreBackup(name) {
   const dir = backupDir();
-  if (!dir || typeof name !== 'string' || !/^(data|before-restore)-[\d-]+\.json$/.test(name)) return { error: 'Ungültiges Backup.' };
+  if (!dir || typeof name !== 'string' || !/^(data|before-restore)-[\d-]+\.json$/.test(name)) return { error: T('Ungültiges Backup.', 'Invalid backup.') };
   let restored;
-  try { restored = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')); } catch { return { error: 'Das Backup lässt sich nicht lesen.' }; }
-  if (!restored || typeof restored.users !== 'object' || !Array.isArray(restored.sessions)) return { error: 'Das ist kein gültiges Backup.' };
+  try { restored = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')); } catch { return { error: T('Das Backup lässt sich nicht lesen.', 'The backup cannot be read.') }; }
+  if (!restored || typeof restored.users !== 'object' || !Array.isArray(restored.sessions)) return { error: T('Das ist kein gültiges Backup.', 'This is not a valid backup.') };
   fs.writeFileSync(path.join(dir, `before-restore-${Date.now()}.json`), JSON.stringify(state)); // so a restore can be undone
   log('info', 'restore backup', name);
   R.setAuth(null);
@@ -129,7 +134,7 @@ function loginExpired() {
   if (!state.settings.cookieEnc) return;
   log('warn', 'Roblox login expired');
   logout();
-  state.lastError = 'Dein Roblox-Login ist abgelaufen. Trag ihn unter Einstellungen neu ein (die App läuft ohne Login weiter).';
+  state.lastError = T('Dein Roblox-Login ist abgelaufen. Trag ihn unter Einstellungen neu ein (die App läuft ohne Login weiter).', 'Your Roblox login has expired. Add it again in Settings (the app keeps working without it).');
   save();
   push();
 }
@@ -181,10 +186,10 @@ async function poll() {
     maybeSendRecap();
   } catch (e) {
     log('warn', 'poll failed', e);
-    const why = e.status === 429 ? 'Roblox bremst gerade' : e.status ? `Roblox-Fehler ${e.status}` : 'keine Verbindung, Internet prüfen';
+    const why = e.status === 429 ? T('Roblox bremst gerade', 'Roblox is rate limiting') : e.status ? T(`Roblox-Fehler ${e.status}`, `Roblox error ${e.status}`) : T('keine Verbindung, Internet prüfen', 'no connection, check your internet');
     state.lastError = e.status >= 500
-      ? `⚠️ Roblox hat gerade Probleme (Fehler ${e.status}). Die App zählt niemanden als offline und versucht es jede Minute neu.`
-      : `Roblox nicht erreichbar (${why}). Neuer Versuch in 1 Minute.`;
+      ? T(`⚠️ Roblox hat gerade Probleme (Fehler ${e.status}). Die App zählt niemanden als offline und versucht es jede Minute neu.`, `⚠️ Roblox is having problems (error ${e.status}). The app counts nobody as offline and retries every minute.`)
+      : T(`Roblox nicht erreichbar (${why}). Neuer Versuch in 1 Minute.`, `Can't reach Roblox (${why}). Trying again in 1 minute.`);
   }
   saveSoon();
   push();
@@ -208,7 +213,7 @@ async function checkGameUpdates() {
     addEvent({ kind: 'update', universeId: g.universeId, gameName: g.name, n: inIt });
     log('info', 'game update', g.name);
     if (state.settings.gameUpdates !== false && firstTime('update:' + g.universeId)) {
-      toast(`${g.name} hat ein Update bekommen`, inIt ? `${inIt} deiner Leute ${inIt === 1 ? 'ist' : 'sind'} gerade drin` : 'Jetzt reinschauen?', null);
+      toast(T(`${g.name} hat ein Update bekommen`, `${g.name} got an update`), inIt ? T(`${inIt} deiner Leute ${inIt === 1 ? 'ist' : 'sind'} gerade drin`, `${inIt} of your people ${inIt === 1 ? 'is' : 'are'} in it right now`) : T('Jetzt reinschauen?', 'Take a look?'), null);
     }
   }
 }
@@ -244,7 +249,7 @@ async function checkBadges() {
     const first = fresh.at(-1); // newest
     addEvent({ kind: 'badge', userId: u.id, badge: first.name, gameName: first.gameName, n: r.fresh.length });
     if (state.settings.badges !== false && firstTime(`${u.id}:badge`)) {
-      toast(`${u.displayName} hat ein Badge geholt`, `„${first.name}“${first.gameName ? ` in ${first.gameName}` : ''}${r.fresh.length > 1 ? ` (+${r.fresh.length - 1} weitere)` : ''}`, u.id);
+      toast(T(`${u.displayName} hat ein Badge geholt`, `${u.displayName} earned a badge`), `„${first.name}“${first.gameName ? ` in ${first.gameName}` : ''}${r.fresh.length > 1 ? T(` (+${r.fresh.length - 1} weitere)`, ` (+${r.fresh.length - 1} more)`) : ''}`, u.id);
     }
   }
 }
@@ -289,7 +294,7 @@ async function checkProfiles() {
     const pick = Array.from({ length: Math.min(AVATARS_PER_ROUND, ids.length) }, (_, i) => ids[(avatarCursor + i) % ids.length]);
     avatarCursor = (avatarCursor + pick.length) % ids.length;
     const avatars = await R.getAvatars(pick).catch(() => ({}));
-    const labels = { name: 'Benutzername', displayName: 'Anzeigename', avatar: 'Avatar' };
+    const labels = { name: T('Benutzername', 'username'), displayName: T('Anzeigename', 'display name'), avatar: 'Avatar' };
     const freshById = new Map(users.map((x) => [x.id, x]));
     for (const u of Object.values(state.users)) {
       const fresh = freshById.get(u.id);
@@ -306,7 +311,7 @@ async function checkProfiles() {
       } else if (sig && !state.avatarHistory?.[u.id]?.length) saveAvatarSnapshot(u.id); // first picture for the gallery
       if (diff.length) addEvent({ kind: 'profile', userId: u.id, fields: diff.map((d) => d.field) });
       if (diff.length && firstTime(`${u.id}:profile`)) {
-        toast(`${u.displayName} hat das Profil geändert`, diff.map((d) => labels[d.field]).join(', ') + ' geändert', u.id);
+        toast(T(`${u.displayName} hat das Profil geändert`, `${u.displayName} changed their profile`), T('', 'Changed ') + diff.map((d) => labels[d.field]).join(', ') + T(' geändert', ''), u.id);
       }
       if (fresh) Object.assign(u, { name: fresh.name, displayName: fresh.displayName });
       u.avatarUrl = newUrl; // image URL kept fresh for display, never compared
@@ -369,24 +374,25 @@ function notify(ev) {
     const newOnline = firstTime(`${u.id}:online`);
     const newGame = ev.type === 2 && gameKey ? firstTime(gameKey) : false;
     if (n.online !== false && newOnline)
-      toast(`${name} ist online`, ev.type === 2 ? `Spielt ${ev.gameName}` : ev.type === 3 ? 'In Roblox Studio' : 'Auf Roblox', u.id);
-    else if (n.game !== false && newGame) toast(`${name} spielt jetzt`, ev.gameName, u.id);
+      toast(T(`${name} ist online`, `${name} is online`), ev.type === 2 ? T(`Spielt ${ev.gameName}`, `Playing ${ev.gameName}`) : ev.type === 3 ? 'In Roblox Studio' : T('Auf Roblox', 'On Roblox'), u.id);
+    else if (n.game !== false && newGame) toast(T(`${name} spielt jetzt`, `${name} is now playing`), ev.gameName, u.id);
   } else if (ev.kind === 'game') {
-    if (firstTime(gameKey) && n.game !== false) toast(`${name} spielt jetzt`, ev.gameName, u.id);
+    if (firstTime(gameKey) && n.game !== false) toast(T(`${name} spielt jetzt`, `${name} is now playing`), ev.gameName, u.id);
   } else if (ev.kind === 'offline' && n.offline && firstTime(`${u.id}:offline`)) {
-    toast(`${name} ist offline`, '', u.id);
+    toast(T(`${name} ist offline`, `${name} is offline`), '', u.id);
   }
 }
 
 function notifyTogether(g) {
   if (!firstTime('together:' + g.key)) return;
   const names = g.ids.map((id) => state.users[id].displayName);
-  const who = names.length > 2 ? names.slice(0, -1).join(', ') + ' und ' + names.at(-1) : names.join(' und ');
-  toast('Spielen zusammen', `${who} spielen gerade ${g.gameName}`, g.ids[0]);
+  const and = T(' und ', ' and ');
+  const who = names.length > 2 ? names.slice(0, -1).join(', ') + and + names.at(-1) : names.join(and);
+  toast(T('Spielen zusammen', 'Playing together'), T(`${who} spielen gerade ${g.gameName}`, `${who} are playing ${g.gameName}`), g.ids[0]);
 }
 
-const fmtDur = (ms) => { const m = Math.round(ms / 60000); return m < 60 ? `${m} Min.` : `${Math.floor(m / 60)} Std.${m % 60 ? ` ${m % 60} Min.` : ''}`; };
-const fmtDay = (t) => new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
+const fmtDur = (ms) => { const m = Math.round(ms / 60000), mi = T('Min.', 'min'); return m < 60 ? `${m} ${mi}` : `${Math.floor(m / 60)} ${T('Std.', 'h')}${m % 60 ? ` ${m % 60} ${mi}` : ''}`; };
+const fmtDay = (t) => new Date(t).toLocaleDateString(LOC(), { day: '2-digit', month: '2-digit' });
 
 // Sunday from 20:00 on: one recap per week (sent at the first poll after that time)
 function maybeSendRecap() {
@@ -401,8 +407,8 @@ const plain = (t) => String(t).replace(/[*_~`|>]/g, ''); // keep Discord markdow
 async function sendRecap(monday = L.weekStart(Date.now())) {
   const to = Math.min(Date.now(), L.addDays(monday, 7));
   const rows = L.weeklyRecap(state.sessions, Object.values(state.users), monday, to).slice(0, 15);
-  const lines = rows.map((r, i) => `${i < 3 ? ['🥇', '🥈', '🥉'][i] : '•'} **${plain(r.name)}**: ${fmtDur(r.online)} online, ${fmtDur(r.inGame)} im Spiel${r.top ? ` · meistgespielt: ${plain(r.top)}` : ''}`);
-  return sendWebhook(`Wochenrückblick ${fmtDay(monday)}–${fmtDay(to - 1)}`, lines.length ? lines.join('\n') : 'Diese Woche war niemand online.');
+  const lines = rows.map((r, i) => `${i < 3 ? ['🥇', '🥈', '🥉'][i] : '•'} **${plain(r.name)}**: ${fmtDur(r.online)} online, ${fmtDur(r.inGame)} ${T('im Spiel', 'in game')}${r.top ? ` · ${T('meistgespielt', 'most played')}: ${plain(r.top)}` : ''}`);
+  return sendWebhook(`${T('Wochenrückblick', 'Weekly recap')} ${fmtDay(monday)}–${fmtDay(to - 1)}`, lines.length ? lines.join('\n') : T('Diese Woche war niemand online.', 'Nobody was online this week.'));
 }
 
 let hookQueue = Promise.resolve();
@@ -464,12 +470,12 @@ function createTray() {
 }
 function trayMenu() {
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Öffnen', click: show },
+    { label: T('Öffnen', 'Open'), click: show },
     { label: 'Mini-Widget', click: openWidget },
     { type: 'separator' },
-    { label: 'Windows-Benachrichtigungen', type: 'checkbox', checked: state.settings.winNotify !== false, click: (i) => { state.settings.winNotify = i.checked; save(); push(); } },
+    { label: T('Windows-Benachrichtigungen', 'Windows notifications'), type: 'checkbox', checked: state.settings.winNotify !== false, click: (i) => { state.settings.winNotify = i.checked; save(); push(); } },
     { type: 'separator' },
-    { label: 'Beenden', click: () => { quitting = true; app.quit(); } },
+    { label: T('Beenden', 'Quit'), click: () => { quitting = true; app.quit(); } },
   ]));
 }
 
@@ -514,8 +520,8 @@ async function checkUpdate() {
     const info = rel.assets?.find((a) => a.name === 'latest.json');
     if (L.isNewer(version, app.getVersion()) && exe && info && githubFile(exe.browser_download_url) && githubFile(info.browser_download_url)) {
       const meta = await (await fetch(info.browser_download_url, { signal: AbortSignal.timeout(15000) })).json();
-      // only the "Neu in Version" part of the release page, not the app overview above it
-      const notes = String(rel.body || '').replace(/\r/g, '').split(/^## 🆕 Neu in Version[^\n]*\n/m).at(-1).trim().slice(0, 1200);
+      // only the "what's new" part of the release page in the app's language, not the app overview above it
+      const notes = L.releaseNotes(String(rel.body || ''), state.settings.lang);
       update = /^[0-9a-f]{64}$/.test(meta.sha256) ? { version, url: exe.browser_download_url, sha256: meta.sha256, notes, size: exe.size } : null;
     } else update = null;
   } catch (e) { log('warn', 'update check failed', e); } // keep what we knew; try again next hour
@@ -538,8 +544,8 @@ async function noticeIfUpdated() {
 }
 
 async function installUpdate() {
-  if (!update) return { error: 'Kein Update gefunden.' };
-  if (!app.isPackaged) return { error: 'Updates gehen nur in der installierten App, nicht im Entwicklungsmodus.' };
+  if (!update) return { error: T('Kein Update gefunden.', 'No update found.') };
+  if (!app.isPackaged) return { error: T('Updates gehen nur in der installierten App, nicht im Entwicklungsmodus.', 'Updates only work in the installed app, not in development mode.') };
   let buf;
   try {
     const r = await fetch(update.url, { signal: AbortSignal.timeout(10 * 60 * 1000) }); // ~120 MB
@@ -554,9 +560,9 @@ async function installUpdate() {
       if (pct !== lastPct) { lastPct = pct; for (const w of [win, widget]) if (w && !w.isDestroyed()) w.webContents.send('update-progress', pct); }
     }
     buf = Buffer.concat(parts);
-  } catch (e) { log('warn', 'update download failed', e); return { error: 'Download hat nicht geklappt. Internet prüfen und nochmal versuchen.' }; }
+  } catch (e) { log('warn', 'update download failed', e); return { error: T('Download hat nicht geklappt. Internet prüfen und nochmal versuchen.', 'The download failed. Check your internet and try again.') }; }
   const hash = require('crypto').createHash('sha256').update(buf).digest('hex');
-  if (hash !== update.sha256) { log('error', 'update file hash mismatch', update.version); return { error: 'Die Update-Datei ist beschädigt oder unvollständig. Bitte später nochmal versuchen.' }; }
+  if (hash !== update.sha256) { log('error', 'update file hash mismatch', update.version); return { error: T('Die Update-Datei ist beschädigt oder unvollständig. Bitte später nochmal versuchen.', 'The update file is damaged or incomplete. Please try again later.') }; }
   const file = path.join(app.getPath('temp'), `Roblox-Tracker-Setup-${update.version}.exe`);
   fs.writeFileSync(file, buf);
   state.updatedNotice = { from: app.getVersion(), to: update.version, notes: update.notes || '' };
@@ -586,14 +592,14 @@ ipcMain.handle('state', () => {
 async function doLogin(raw) {
   let c = typeof raw === 'string' ? raw.trim().replace(/^\.ROBLOSECURITY=/, '') : '';
   // a real cookie is one long token; anything with spaces, ; or line breaks is a wrong paste (and would break the header)
-  if (c.length < 100 || c.length > 4000 || /[\s;,]/.test(c)) return { error: 'Das sieht nicht wie der .ROBLOSECURITY-Wert aus. Bitte den kompletten Wert kopieren.' };
-  if (!(await safeStorage.isAsyncEncryptionAvailable())) return { error: 'Windows-Verschlüsselung ist nicht verfügbar, deshalb speichere ich den Login nicht.' };
+  if (c.length < 100 || c.length > 4000 || /[\s;,]/.test(c)) return { error: T('Das sieht nicht wie der .ROBLOSECURITY-Wert aus. Bitte den kompletten Wert kopieren.', "That doesn't look like the .ROBLOSECURITY value. Please copy the whole value.") };
+  if (!(await safeStorage.isAsyncEncryptionAvailable())) return { error: T('Windows-Verschlüsselung ist nicht verfügbar, deshalb speichere ich den Login nicht.', "Windows encryption isn't available, so the login is not saved.") };
   R.setAuth(c, () => {});
   let me;
   try { me = await R.getAuthUser(); } catch (e) {
     log('warn', 'login check failed', e);
     R.setAuth(null);
-    return { error: e.status === 401 ? 'Roblox kennt diesen Login nicht (abgelaufen oder falsch kopiert).' : `Roblox nicht erreichbar (${e.message})` };
+    return { error: e.status === 401 ? T('Roblox kennt diesen Login nicht (abgelaufen oder falsch kopiert).', "Roblox doesn't accept this login (expired or copied wrong).") : T(`Roblox nicht erreichbar (${e.message})`, `Can't reach Roblox (${e.message})`) };
   }
   R.setAuth(c, loginExpired);
   state.settings.cookieEnc = (await safeStorage.encryptStringAsync(c)).toString('base64');
@@ -611,7 +617,7 @@ let loginWin = null;
 const robloxPage = (url) => { try { const u = new URL(url); return u.protocol === 'https:' && (u.hostname === 'roblox.com' || u.hostname.endsWith('.roblox.com')); } catch { return false; } };
 
 ipcMain.handle('login-window', () => {
-  if (loginWin) { loginWin.focus(); return { error: 'Das Login-Fenster ist schon offen.' }; }
+  if (loginWin) { loginWin.focus(); return { error: T('Das Login-Fenster ist schon offen.', 'The login window is already open.') }; }
   const ses = session.fromPartition(LOGIN_PARTITION);
   return new Promise((resolve) => {
     let done = false;
@@ -665,23 +671,23 @@ ipcMain.handle('friends', async () => {
     return { friends: users.map((u) => ({ id: u.id, name: u.name, displayName: u.displayName, avatarUrl: thumbs[u.id] || null, tracked: !!state.users[u.id] })).sort((a, b) => a.displayName.localeCompare(b.displayName)) };
   } catch (e) {
     log('warn', 'friends list failed', e);
-    return { error: `Freundesliste konnte nicht geladen werden (${e.message}).` };
+    return { error: T(`Freundesliste konnte nicht geladen werden (${e.message}).`, `Couldn't load the friends list (${e.message}).`) };
   }
 });
 
 ipcMain.handle('add-ids', async (_e, ids) => {
-  if (!Array.isArray(ids) || ids.length > 500 || !ids.every((i) => Number.isInteger(i) && i > 0)) return { error: 'Ungültige Auswahl.' };
+  if (!Array.isArray(ids) || ids.length > 500 || !ids.every((i) => Number.isInteger(i) && i > 0)) return { error: T('Ungültige Auswahl.', 'Invalid selection.') };
   let users;
-  try { users = await R.getUsers(ids); } catch (e) { return { error: `Roblox nicht erreichbar (${e.message})` }; }
+  try { users = await R.getUsers(ids); } catch (e) { return { error: T(`Roblox nicht erreichbar (${e.message})`, `Can't reach Roblox (${e.message})`) }; }
   return addFound(users, []);
 });
 
 ipcMain.handle('add-user', async (_e, text) => {
-  if (typeof text === 'string' && text.length > 3000) return { error: 'Das sind zu viele auf einmal. Bitte höchstens 100 Namen pro Mal.' };
+  if (typeof text === 'string' && text.length > 3000) return { error: T('Das sind zu viele auf einmal. Bitte höchstens 100 Namen pro Mal.', 'Too many at once. Please add at most 100 names at a time.') };
   const list = typeof text === 'string' ? L.parseNames(text) : [];
-  if (!list.length) return { error: 'Bitte mindestens einen Namen oder eine ID eingeben.' };
+  if (!list.length) return { error: T('Bitte mindestens einen Namen oder eine ID eingeben.', 'Please enter at least one name or ID.') };
   let res;
-  try { res = await R.findUsers(list); } catch (e) { return { error: `Roblox nicht erreichbar (${e.message})` }; }
+  try { res = await R.findUsers(list); } catch (e) { return { error: T(`Roblox nicht erreichbar (${e.message})`, `Can't reach Roblox (${e.message})`) }; }
   return addFound(res.found, res.missing);
 });
 
@@ -705,7 +711,7 @@ ipcMain.handle('set-fav', (_e, id, fav) => {
 
 ipcMain.handle('game-info', (_e, universeId) => (Number.isInteger(universeId) ? R.getGameInfo(universeId).catch(() => null) : null));
 
-ipcMain.handle('test-webhook', () => sendWebhook('Test von Roblox Tracker', 'Wenn du das siehst, kommen Meldungen auch aufs Handy. 🎉'));
+ipcMain.handle('test-webhook', () => sendWebhook(T('Test von Roblox Tracker', 'Test from Roblox Tracker'), T('Wenn du das siehst, kommen Meldungen auch aufs Handy. 🎉', 'If you see this, alerts reach your phone too. 🎉')));
 
 ipcMain.handle('remove-user', (_e, id) => {
   const u = state.users[id];
@@ -725,9 +731,10 @@ ipcMain.handle('set-notify', (_e, id, n) => {
 ipcMain.handle('set-settings', (_e, s) => {
   if ('webhook' in s) {
     const w = String(s.webhook || '').trim();
-    if (w && !L.WEBHOOK_RE.test(w)) return { error: 'Das ist kein gültiger Discord-Webhook-Link.' };
+    if (w && !L.WEBHOOK_RE.test(w)) return { error: T('Das ist kein gültiger Discord-Webhook-Link.', 'This is not a valid Discord webhook link.') };
     state.settings.webhook = w;
   }
+  if ('lang' in s) { state.settings.lang = s.lang === 'en' ? 'en' : 'de'; if (tray) trayMenu(); }
   if ('together' in s) state.settings.together = !!s.together;
   if ('recap' in s) state.settings.recap = !!s.recap;
   for (const k of ['winNotify', 'discordNotify', 'onceDaily', 'gameUpdates', 'itemAlerts', 'badges']) if (k in s) state.settings[k] = !!s[k];
@@ -817,19 +824,20 @@ ipcMain.handle('export-csv', async (_e, id) => {
   id = id == null ? null : Number(id);
   const who = id ? state.users[id] : null;
   if (id && !who) return false;
-  const name = (who ? who.name : 'alle').replace(/[^\w-]/g, '_');
+  const name = (who ? who.name : T('alle', 'all')).replace(/[^\w-]/g, '_');
   const r = await dialog.showSaveDialog(win, {
-    title: 'Zeiten exportieren',
+    title: T('Zeiten exportieren', 'Export times'),
     defaultPath: path.join(app.getPath('documents'), `Roblox-Tracker-${name}-${L.dayKey(Date.now())}.csv`),
     filters: [{ name: 'CSV (Excel)', extensions: ['csv'] }],
   });
   if (r.canceled || !r.filePath) return false;
-  const dt = (t) => new Date(t).toLocaleString('de-DE');
-  const rows = [['Anzeigename', 'Benutzername', 'Status', 'Spiel', 'Start', 'Ende', 'Dauer (Min.)']];
+  const dt = (t) => new Date(t).toLocaleString(LOC());
+  const rows = [T(['Anzeigename', 'Benutzername', 'Status', 'Spiel', 'Start', 'Ende', 'Dauer (Min.)'], ['Display name', 'Username', 'Status', 'Game', 'Start', 'End', 'Duration (min)'])];
+  const types = T(['Offline', 'Online', 'Im Spiel', 'Roblox Studio'], ['Offline', 'Online', 'In game', 'Roblox Studio']);
   for (const x of state.sessions) {
     const u = state.users[x.userId];
     if (!u || (id && x.userId !== id)) continue;
-    rows.push([u.displayName, u.name, (x.c ? 'Tagessumme ' : '') + ['Offline', 'Online', 'Im Spiel', 'Roblox Studio'][x.type], x.gameName || '', dt(x.start), dt(x.end), Math.round((x.end - x.start) / 60000)]);
+    rows.push([u.displayName, u.name, (x.c ? T('Tagessumme ', 'Daily total ') : '') + types[x.type], x.gameName || '', dt(x.start), dt(x.end), Math.round((x.end - x.start) / 60000)]);
   }
   fs.writeFileSync(r.filePath, L.toCsv(rows));
   shell.showItemInFolder(r.filePath);
@@ -856,7 +864,7 @@ ipcMain.handle('open-widget', () => openWidget());
 ipcMain.handle('check-update', () => checkUpdate());
 ipcMain.handle('log-error', (_e, msg) => log('error', 'window', String(msg).slice(0, 2000)));
 ipcMain.handle('copy-log', async () => {
-  const text = `Roblox Tracker ${app.getVersion()} · Windows ${require('os').release()} · ${Object.keys(state.users).length} Personen · Login: ${state.authUser ? 'ja' : 'nein'}\n${tail(200) || '(Protokoll ist leer)'}`;
+  const text = `Roblox Tracker ${app.getVersion()} · Windows ${require('os').release()} · ${Object.keys(state.users).length} people · login: ${state.authUser ? 'yes' : 'no'} · ${state.settings.lang}\n${tail(200) || '(Protokoll ist leer)'}`;
   await clipboard.writeText(text); // may be async in newer Electron
   return text.split('\n').length - 1;
 });
@@ -965,7 +973,7 @@ let dealCache = { t: 0, lowest: {} };
 const DEAL_ITEMS = 1000;
 ipcMain.handle('market-deals', async () => {
   let items;
-  try { items = await rolimons(); } catch { return { error: 'Rolimons ist gerade nicht erreichbar. Später nochmal versuchen.' }; }
+  try { items = await rolimons(); } catch { return { error: T('Rolimons ist gerade nicht erreichbar. Später nochmal versuchen.', "Can't reach Rolimons right now. Try again later.") }; }
   const now = Date.now(), w = watched();
   const drops = L.findDrops(items, market.snaps, now).slice(0, 30);
   if (now - dealCache.t > 15 * 60 * 1000) { // cheapest offers of the 1000 most valuable limiteds, every 15 min (~15 s)
@@ -989,7 +997,7 @@ ipcMain.handle('market-new', async () => {
       const thumbs = await thumbsFor(details.map((d) => d.id));
       details.sort((a, b) => Date.parse(b.itemCreatedUtc || 0) - Date.parse(a.itemCreatedUtc || 0));
       newCache = { t: Date.now(), list: details.map((d) => ({ assetId: d.id, name: d.name, creator: d.creatorName, price: d.price || 0, left: d.unitsAvailableForConsumption ?? null, total: d.totalQuantity || null, created: d.itemCreatedUtc, resale: d.lowestResalePrice || 0, img: thumbs[d.id] || null })) };
-    } catch (e) { log('warn', 'new items failed', e); if (!newCache.list) return { error: 'Der Katalog ist gerade nicht erreichbar.' }; }
+    } catch (e) { log('warn', 'new items failed', e); if (!newCache.list) return { error: T('Der Katalog ist gerade nicht erreichbar.', "Can't reach the catalog right now.") }; }
   }
   const w = watched();
   return { items: newCache.list.map((i) => ({ ...i, watched: w.has(i.assetId) })), time: newCache.t };
@@ -997,7 +1005,7 @@ ipcMain.handle('market-new', async () => {
 
 ipcMain.handle('market-item', async (_e, id) => {
   id = Number(id);
-  if (!Number.isInteger(id) || id <= 0) return { error: 'Ungültiges Item.' };
+  if (!Number.isInteger(id) || id <= 0) return { error: T('Ungültiges Item.', 'Invalid item.') };
   let items = {};
   try { items = await rolimons(); } catch { /* without Rolimons: no signals */ }
   const r = items[id] || null;
@@ -1049,13 +1057,13 @@ async function checkMyItems() {
   try { [ids, items] = await Promise.all([R.getClassicCollectibleIds(me), rolimons()]); } catch (e) { log('warn', 'own item check failed', e); return; }
   const { alerts, next } = L.ownItemAlerts(state.myItems || {}, items, ids);
   state.myItems = next;
-  const rsTxt = (n) => `${Math.round(n).toLocaleString('de-DE')} R$`;
+  const rsTxt = (n) => `${Math.round(n).toLocaleString(LOC())} R$`;
   for (const a of alerts) {
-    const text = a.kind === 'value' ? `Rolimons hat den Wert geändert: ${rsTxt(a.from)} → ${rsTxt(a.to)} (${a.to > a.from ? '+' : ''}${Math.round(((a.to - a.from) / a.from) * 100)} %)`
-      : a.kind === 'projected' ? 'ist jetzt als „projected“ markiert: der Preis ist wohl künstlich hochgetrieben'
-      : `RAP ist um ${Math.round((1 - a.to / a.from) * 100)} % gefallen: ${rsTxt(a.from)} → ${rsTxt(a.to)}`;
+    const text = a.kind === 'value' ? T(`Rolimons hat den Wert geändert: ${rsTxt(a.from)} → ${rsTxt(a.to)}`, `Rolimons changed the value: ${rsTxt(a.from)} → ${rsTxt(a.to)}`) + ` (${a.to > a.from ? '+' : ''}${Math.round(((a.to - a.from) / a.from) * 100)} %)`
+      : a.kind === 'projected' ? T('ist jetzt als „projected“ markiert: der Preis ist wohl künstlich hochgetrieben', 'is now marked "projected": the price is probably pushed up artificially')
+      : T(`RAP ist um ${Math.round((1 - a.to / a.from) * 100)} % gefallen: ${rsTxt(a.from)} → ${rsTxt(a.to)}`, `RAP dropped ${Math.round((1 - a.to / a.from) * 100)} %: ${rsTxt(a.from)} → ${rsTxt(a.to)}`);
     addEvent({ kind: 'item', gameName: a.name, text });
-    if (state.settings.itemAlerts !== false && firstTime(`item:${a.id}:${a.kind}`)) toast(`Dein Limited: ${a.name}`, text, null);
+    if (state.settings.itemAlerts !== false && firstTime(`item:${a.id}:${a.kind}`)) toast(T(`Dein Limited: ${a.name}`, `Your limited: ${a.name}`), text, null);
   }
   save();
 }
@@ -1069,7 +1077,7 @@ async function checkWatch() {
   for (const a of L.watchAlerts(list, prices)) {
     if (!firstTime('watch:' + a.assetId)) continue;
     addEvent({ kind: 'deal', gameName: a.name, price: a.price, target: a.target });
-    toast(`${a.name} für ${a.price.toLocaleString('de-DE')} R$`, `Dein Wunschpreis: ${a.target.toLocaleString('de-DE')} R$. Auf Roblox ansehen?`, null);
+    toast(T(`${a.name} für ${a.price.toLocaleString('de-DE')} R$`, `${a.name} for ${a.price.toLocaleString('en-GB')} R$`), T(`Dein Wunschpreis: ${a.target.toLocaleString('de-DE')} R$. Auf Roblox ansehen?`, `Your target price: ${a.target.toLocaleString('en-GB')} R$. View on Roblox?`), null);
   }
 }
 
@@ -1137,15 +1145,15 @@ ipcMain.handle('server-games', async () => {
 ipcMain.handle('search-games', async (_e, q) => {
   q = String(q || '').trim();
   if (!q || q.length > 60) return [];
-  try { return await withIcons(await R.searchGames(q)); } catch (e) { log('warn', 'game search failed', e); return { error: 'Suche gerade nicht möglich.' }; }
+  try { return await withIcons(await R.searchGames(q)); } catch (e) { log('warn', 'game search failed', e); return { error: T('Suche gerade nicht möglich.', "Search isn't possible right now.") }; }
 });
 ipcMain.handle('servers', async (_e, placeId) => {
   const p = Number(placeId);
-  if (!Number.isInteger(p) || p <= 0) return { error: 'Ungültiges Spiel.' };
+  if (!Number.isInteger(p) || p <= 0) return { error: T('Ungültiges Spiel.', 'Invalid game.') };
   let raw;
   try { raw = await R.getServers(p); } catch (e) {
     log('warn', 'server list failed', e);
-    return { error: e.status === 429 ? 'Roblox bremst gerade. In einer Minute nochmal versuchen.' : 'Serverliste konnte nicht geladen werden.' };
+    return { error: e.status === 429 ? T('Roblox bremst gerade. In einer Minute nochmal versuchen.', 'Roblox is rate limiting. Try again in a minute.') : T('Serverliste konnte nicht geladen werden.', "Couldn't load the server list.") };
   }
   const rated = L.rateServers(raw);
   const friends = {};

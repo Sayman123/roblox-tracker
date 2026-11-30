@@ -400,3 +400,11 @@ test('csv escapes and defuses formulas', () => {
   const c = L.toCsv([['a;b', '=HYPERLINK("x")', 'ok']]);
   assert.strictEqual(c, '﻿"a;b";"\'=HYPERLINK(""x"")";ok\r\n');
 });
+
+test('release notes in the app language', () => {
+  const body = 'Overview\r\n## 🆕 New in version 2.0\r\n- **A:** new\r\n\r\n## 🆕 Neu in Version 2.0\r\n- **A:** neu\r\n';
+  assert.strictEqual(L.releaseNotes(body, 'en'), '- **A:** new');
+  assert.strictEqual(L.releaseNotes(body, 'de'), '- **A:** neu');
+  assert.strictEqual(L.releaseNotes('x\n## 🆕 Neu in Version 1\nalt', 'en'), 'alt'); // old pages: German only
+  assert.strictEqual(L.releaseNotes('x\n## 🆕 New in version 1\nonly en', 'en'), 'only en');
+});

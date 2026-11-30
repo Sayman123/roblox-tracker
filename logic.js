@@ -591,4 +591,15 @@ function toCsv(rows) {
   return '﻿' + rows.map((r) => r.map(cell).join(';')).join('\r\n') + '\r\n';
 }
 
-module.exports = { newBadges, addCount, friendDiff, weekHeatmap, massDrop, toCsv, applyPresence, timeByGame, totals, daySegments, hourProfile, diffProfile, togetherGroups, newTogether, addValuePoint, parseNames, avatarSignature, rateServers, weekStart, addDays, weekDays, records, weeklyRecap, firstToday, recapDue, predictOnline, activityTrend, missingPerson, detectGameUpdates, pairTogether, parseRolimons, dayKey, priceChange, findDrops, findDeals, watchAlerts, ownItemAlerts, isNewer, gamesOverview, weekTotals, lastSeen, longestStretches, togetherTime, addTogether, mergeTogether, compactSessions, WEBHOOK_RE, MIN };
+/**
+ * The "what's new" part of a release page for the app's language. Pages end with
+ * "## 🆕 New in version X" (English) and then "## 🆕 Neu in Version X" (German); older pages have only the German one.
+ */
+function releaseNotes(body, lang) {
+  const t = String(body || '').replace(/\r/g, '');
+  const de = t.split(/^## 🆕 Neu in Version[^\n]*\n/m).at(-1);
+  const en = t.match(/^## 🆕 New in version[^\n]*\n([\s\S]*?)(?=^## 🆕 Neu in Version|$(?![\s\S]))/m);
+  return ((lang === 'en' && en ? en[1] : de) || '').trim().slice(0, 1200);
+}
+
+module.exports = { releaseNotes, newBadges, addCount, friendDiff, weekHeatmap, massDrop, toCsv, applyPresence, timeByGame, totals, daySegments, hourProfile, diffProfile, togetherGroups, newTogether, addValuePoint, parseNames, avatarSignature, rateServers, weekStart, addDays, weekDays, records, weeklyRecap, firstToday, recapDue, predictOnline, activityTrend, missingPerson, detectGameUpdates, pairTogether, parseRolimons, dayKey, priceChange, findDrops, findDeals, watchAlerts, ownItemAlerts, isNewer, gamesOverview, weekTotals, lastSeen, longestStretches, togetherTime, addTogether, mergeTogether, compactSessions, WEBHOOK_RE, MIN };

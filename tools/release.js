@@ -21,14 +21,19 @@ for (const f of fs.readdirSync(dir).filter((f) => /^Roblox-Tracker-Setup-.*\.exe
 
 // GitHub release: tag vX.Y.Z with the installer and latest.json (sha256 for the check before installing)
 if (!updateRepo) { console.log('updateRepo fehlt in package.json: nur lokal kopiert nach', dir); process.exit(0); }
-// release page = README (what the app does) + what is new; the app's update banner shows only the part after NEW_HEADING
-const NEW_HEADING = '## 🆕 Neu in Version';
+// release page = README (what the app does) + what is new in English, then in German.
+// The app's update banner picks its language part (logic.js releaseNotes); the German heading stays last for apps before 1.21.
 const news = (process.env.RELEASE_NOTES || '').replace(/^Neu in [\d.]+:\s*/i, '').trim() || 'Kleine Verbesserungen.';
+const newsEn = (process.env.RELEASE_NOTES_EN || '').trim() || 'Small improvements.';
 const notes = `${fs.readFileSync(path.join(root, 'README.md'), 'utf8').trim()}
 
 ---
 
-${NEW_HEADING} ${version}
+## 🆕 New in version ${version}
+
+${newsEn}
+
+## 🆕 Neu in Version ${version}
 
 ${news}
 `;

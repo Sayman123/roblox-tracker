@@ -1,5 +1,6 @@
 // Server-Finder page: pick a game, see its public servers rated by ping and stability, join the best one.
 const QUALITY = { 'Sehr gut': 'q-good', Gut: 'q-ok', Mittel: 'q-mid', Schlecht: 'q-bad' };
+const qName = (q) => T(q, { 'Sehr gut': 'Very good', Gut: 'Good', Mittel: 'OK', Schlecht: 'Bad' }[q]); // labels come from logic.js in German
 const srv = { picks: null, results: null, data: null, loading: false, tried: new Set(), last: null };
 
 const gameChip = (g) => `<button class="gchip" data-pick="${g.placeId}" data-name="${esc(g.name)}" data-icon="${esc(g.icon || '')}">
@@ -9,12 +10,12 @@ function serverRow(s, i) {
   const tried = srv.tried.has(s.id);
   return `<div class="srow ${i === 0 ? 'best' : ''} ${tried ? 'tried' : ''} ${srv.last === i ? 'current' : ''}">
     <div class="rank">${srv.last === i ? '▶' : i + 1}</div>
-    <div><span class="qual ${QUALITY[s.label]}">${s.label}</span></div>
-    <div class="num" data-tip="Durchschnittlicher Ping der Spieler auf diesem Server">${s.ping != null ? s.ping + ' ms' : '–'}</div>
-    <div class="num" data-tip="Server-FPS: 60 = läuft flüssig, darunter ruckelt der Server">${s.fps != null ? fmtNum(s.fps) + ' FPS' : '–'}</div>
-    <div class="fill" data-tip="${s.playing} von ${s.maxPlayers} Spielern"><i style="width:${(s.playing / s.maxPlayers) * 100}%"></i><span>${s.playing}/${s.maxPlayers}</span></div>
-    <div class="sfr">${srv.last === i ? '<b>Hier bist du gerade</b> ' : tried ? '✓ probiert ' : ''}${s.friends.length ? '👥 ' + esc(s.friends.join(', ')) : ''}</div>
-    <button class="btn ${i === 0 && !tried ? 'primary' : ''}" data-join="${view.serverGame.placeId}" data-server="${esc(s.id)}" data-idx="${i}">${tried ? 'Nochmal' : 'Beitreten'}</button>
+    <div><span class="qual ${QUALITY[s.label]}">${qName(s.label)}</span></div>
+    <div class="num" data-tip="${T('Durchschnittlicher Ping der Spieler auf diesem Server', 'Average ping of the players on this server')}">${s.ping != null ? s.ping + ' ms' : '–'}</div>
+    <div class="num" data-tip="${T('Server-FPS: 60 = läuft flüssig, darunter ruckelt der Server', 'Server FPS: 60 = runs smoothly, below that the server stutters')}">${s.fps != null ? fmtNum(s.fps) + ' FPS' : '–'}</div>
+    <div class="fill" data-tip="${s.playing} ${T('von', 'of')} ${s.maxPlayers} ${T('Spielern', 'players')}"><i style="width:${(s.playing / s.maxPlayers) * 100}%"></i><span>${s.playing}/${s.maxPlayers}</span></div>
+    <div class="sfr">${srv.last === i ? `<b>${T('Hier bist du gerade', "You're here now")}</b> ` : tried ? T('✓ probiert ', '✓ tried ') : ''}${s.friends.length ? '👥 ' + esc(s.friends.join(', ')) : ''}</div>
+    <button class="btn ${i === 0 && !tried ? 'primary' : ''}" data-join="${view.serverGame.placeId}" data-server="${esc(s.id)}" data-idx="${i}">${tried ? T('Nochmal', 'Again') : T('Beitreten', 'Join')}</button>
   </div>`;
 }
 
@@ -25,37 +26,39 @@ async function renderServers(main, err) {
   const best = d?.servers?.[0];
   main.innerHTML = err + `
     <h1 style="margin:0 0 4px;font-size:22px">Server-Finder</h1>
-    <div class="hint" style="color:var(--muted);margin-bottom:14px">Spiel aussuchen, und die App sucht unter den öffentlichen Servern den mit dem besten Ping und dem stabilsten Lauf.</div>
+    <div class="hint" style="color:var(--muted);margin-bottom:14px">${T('Spiel aussuchen, und die App sucht unter den öffentlichen Servern den mit dem besten Ping und dem stabilsten Lauf.', 'Pick a game, and the app finds the public server with the best ping and the most stable performance.')}</div>
     <form id="gsearch" class="whrow" style="margin-bottom:10px" autocomplete="off">
-      <input id="gq" type="search" placeholder="Spiel suchen, z. B. Blox Fruits" value="${esc(srv.q || '')}" aria-label="Spiel suchen" style="flex:1">
-      <button class="btn primary" type="submit">Suchen</button>
+      <input id="gq" type="search" placeholder="${T('Spiel suchen, z. B. Blox Fruits', 'Search a game, e.g. Blox Fruits')}" value="${esc(srv.q || '')}" aria-label="${T('Spiel suchen', 'Search a game')}" style="flex:1">
+      <button class="btn primary" type="submit">${T('Suchen', 'Search')}</button>
     </form>
-    ${srv.results ? `<div class="glabel">Suchergebnisse</div><div class="gchips">${srv.results.error ? `<span class="none">${esc(srv.results.error)}</span>` : srv.results.length ? srv.results.map(gameChip).join('') : '<span class="none">Nichts gefunden.</span>'}</div>` : ''}
-    ${srv.picks.length ? `<div class="glabel">Zuletzt von dir und deinen Leuten gespielt</div><div class="gchips">${srv.picks.map(gameChip).join('')}</div>` : ''}
+    ${srv.results ? `<div class="glabel">${T('Suchergebnisse', 'Search results')}</div><div class="gchips">${srv.results.error ? `<span class="none">${esc(srv.results.error)}</span>` : srv.results.length ? srv.results.map(gameChip).join('') : `<span class="none">${T('Nichts gefunden.', 'Nothing found.')}</span>`}</div>` : ''}
+    ${srv.picks.length ? `<div class="glabel">${T('Zuletzt von dir und deinen Leuten gespielt', 'Recently played by you and your people')}</div><div class="gchips">${srv.picks.map(gameChip).join('')}</div>` : ''}
     ${g ? `
       <div class="card" style="margin-top:16px">
         <div class="shead">${gIcon(g.icon, 48)}<div><h2 style="margin:0">${esc(g.name)}</h2>
-          <div class="hint" style="margin:2px 0 0">${srv.loading ? 'Suche Server…' : d?.error ? '' : d ? `${fmtNum(d.checked)} Server geprüft · Stand ${fmtTime(d.time)}` : ''}</div></div>
-          <button class="btn" id="sreload" ${srv.loading ? 'disabled' : ''}>Neu laden</button></div>
+          <div class="hint" style="margin:2px 0 0">${srv.loading ? T('Suche Server…', 'Searching servers…') : d?.error ? '' : d ? T(`${fmtNum(d.checked)} Server geprüft · Stand ${fmtTime(d.time)}`, `${fmtNum(d.checked)} servers checked · as of ${fmtTime(d.time)}`) : ''}</div></div>
+          <button class="btn" id="sreload" ${srv.loading ? 'disabled' : ''}>${T('Neu laden', 'Reload')}</button></div>
         ${d?.error ? `<div class="none">${esc(d.error)}</div>` : ''}
         ${best ? `
           <div class="bestsrv">
-            <div><div class="k">Bester Server</div>
-              <div class="bigq"><span class="qual ${QUALITY[best.label]}">${best.label}</span> ${best.ping != null ? best.ping + ' ms' : '–'} · ${best.fps != null ? fmtNum(best.fps) + ' FPS' : '–'} · ${best.playing}/${best.maxPlayers} Spieler</div>
-              ${best.friends.length ? `<div class="k">👥 Dort ist: ${esc(best.friends.join(', '))}</div>` : ''}</div>
+            <div><div class="k">${T('Bester Server', 'Best server')}</div>
+              <div class="bigq"><span class="qual ${QUALITY[best.label]}">${qName(best.label)}</span> ${best.ping != null ? best.ping + ' ms' : '–'} · ${best.fps != null ? fmtNum(best.fps) + ' FPS' : '–'} · ${best.playing}/${best.maxPlayers} ${T('Spieler', 'players')}</div>
+              ${best.friends.length ? `<div class="k">👥 ${T('Dort ist', 'There')}: ${esc(best.friends.join(', '))}</div>` : ''}</div>
             ${srv.last == null
-              ? `<button class="btn primary big" data-join="${g.placeId}" data-server="${esc(best.id)}" data-idx="0">Bestem Server beitreten</button>`
-              : `<div class="nextbox"><button class="btn primary big" id="nextSrv">Nächster Server ▶</button>
-                 <div class="k">Du bist auf Server ${srv.last + 1}. Ping im Spiel zu hoch? Einfach weiter.</div></div>`}
+              ? `<button class="btn primary big" data-join="${g.placeId}" data-server="${esc(best.id)}" data-idx="0">${T('Bestem Server beitreten', 'Join best server')}</button>`
+              : `<div class="nextbox"><button class="btn primary big" id="nextSrv">${T('Nächster Server ▶', 'Next server ▶')}</button>
+                 <div class="k">${T(`Du bist auf Server ${srv.last + 1}. Ping im Spiel zu hoch? Einfach weiter.`, `You are on server ${srv.last + 1}. Ping in game too high? Just go next.`)}</div></div>`}
           </div>
-          <div class="pingtip">🎯 <b>Deinen echten Ping siehst du im Spiel</b> mit <kbd>Strg</kbd> + <kbd>Umschalt</kbd> + <kbd>F3</kbd> (oder Roblox-Einstellungen → „Leistungsstatistiken“). Passt er nicht, klick hier auf <b>„Nächster Server“</b>.</div>
-          <div class="qsum">${Object.keys(QUALITY).map((q) => `<span><span class="qual ${QUALITY[q]}">${q}</span> ${d.counts[q] || 0}</span>`).join('')}</div>
-          <div class="hint" style="margin:10px 0">Ping = Durchschnitt der Spieler, die schon auf dem Server sind. Deinen eigenen Ping kennt Roblox erst nach dem Beitreten, er ist aber meist ähnlich, wenn du in derselben Region wie die Mitspieler bist. Volle Server sind ausgeblendet.</div>
+          <div class="pingtip">${T('🎯 <b>Deinen echten Ping siehst du im Spiel</b> mit <kbd>Strg</kbd> + <kbd>Umschalt</kbd> + <kbd>F3</kbd> (oder Roblox-Einstellungen → „Leistungsstatistiken“). Passt er nicht, klick hier auf <b>„Nächster Server“</b>.',
+            '🎯 <b>You see your real ping in game</b> with <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F3</kbd> (or Roblox settings → "Performance Stats"). If it\'s not good, click <b>"Next server"</b> here.')}</div>
+          <div class="qsum">${Object.keys(QUALITY).map((q) => `<span><span class="qual ${QUALITY[q]}">${qName(q)}</span> ${d.counts[q] || 0}</span>`).join('')}</div>
+          <div class="hint" style="margin:10px 0">${T('Ping = Durchschnitt der Spieler, die schon auf dem Server sind. Deinen eigenen Ping kennt Roblox erst nach dem Beitreten, er ist aber meist ähnlich, wenn du in derselben Region wie die Mitspieler bist. Volle Server sind ausgeblendet.',
+            "Ping = average of the players already on the server. Roblox only knows your own ping after joining, but it's usually similar if you are in the same region as the other players. Full servers are hidden.")}</div>
           <div class="stable">
-            <div class="sh">#</div><div class="sh">Qualität</div><div class="sh num">Ping</div><div class="sh num">FPS</div><div class="sh">Spieler</div><div class="sh">Freunde</div><div></div>
+            <div class="sh">#</div><div class="sh">${T('Qualität', 'Quality')}</div><div class="sh num">Ping</div><div class="sh num">FPS</div><div class="sh">${T('Spieler', 'Players')}</div><div class="sh">${T('Freunde', 'Friends')}</div><div></div>
             ${d.servers.slice(0, 40).map(serverRow).join('')}
-          </div>` : d && !d.error && !srv.loading ? '<div class="none">Gerade kein freier Server gefunden.</div>' : ''}
-      </div>` : '<div class="card" style="margin-top:16px"><div class="none">Wähle oben ein Spiel aus.</div></div>'}`;
+          </div>` : d && !d.error && !srv.loading ? `<div class="none">${T('Gerade kein freier Server gefunden.', 'No free server found right now.')}</div>` : ''}
+      </div>` : `<div class="card" style="margin-top:16px"><div class="none">${T('Wähle oben ein Spiel aus.', 'Pick a game above.')}</div></div>`}`;
 
   $('#gsearch').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -78,7 +81,7 @@ async function renderServers(main, err) {
   $('#nextSrv')?.addEventListener('click', () => {
     const list = srv.data.servers;
     const next = list.findIndex((s, i) => i > srv.last && !srv.tried.has(s.id));
-    if (next < 0) { $('#nextSrv').textContent = 'Alle Server probiert, bitte neu laden'; return; }
+    if (next < 0) { $('#nextSrv').textContent = T('Alle Server probiert, bitte neu laden', 'All servers tried, please reload'); return; }
     api.joinServer(view.serverGame.placeId, list[next].id);
     srv.last = next;
     srv.tried.add(list[next].id);

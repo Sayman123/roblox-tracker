@@ -39,11 +39,12 @@ async function renderGraph(main, err) {
   const days = view.graphDays || 30;
   const g = await api.graph(days);
   if (view.sel !== 'circle') return;
-  const head = `<h1 style="margin:0 0 4px;font-size:22px">Freundeskreis</h1>
-    <div class="hint" style="color:var(--muted);margin-bottom:12px">Wer mit wem im selben Spiel zur selben Zeit war. Je dicker die Linie, desto mehr Zeit zusammen. Leute, die oft zusammen spielen, rücken nah zusammen.</div>
-    <div class="seg">${[[7, '7 Tage'], [30, '30 Tage']].map(([d, t]) => `<button data-gd="${d}" class="${days === d ? 'active' : ''}">${t}</button>`).join('')}</div>`;
+  const head = `<h1 style="margin:0 0 4px;font-size:22px">${T('Freundeskreis', 'Friend circle')}</h1>
+    <div class="hint" style="color:var(--muted);margin-bottom:12px">${T('Wer mit wem im selben Spiel zur selben Zeit war. Je dicker die Linie, desto mehr Zeit zusammen. Leute, die oft zusammen spielen, rücken nah zusammen.',
+      'Who was in the same game at the same time with whom. The thicker the line, the more time together. People who often play together move close to each other.')}</div>
+    <div class="seg">${[[7, daysTxt(7)], [30, daysTxt(30)]].map(([d, t]) => `<button data-gd="${d}" class="${days === d ? 'active' : ''}">${t}</button>`).join('')}</div>`;
   if (!g.edges.length) {
-    main.innerHTML = err + head + '<div class="card"><div class="none">Noch keine gemeinsame Spielzeit gemessen. Sobald zwei deiner Leute gleichzeitig dasselbe Spiel spielen, erscheinen sie hier.</div></div>';
+    main.innerHTML = err + head + `<div class="card"><div class="none">${T('Noch keine gemeinsame Spielzeit gemessen. Sobald zwei deiner Leute gleichzeitig dasselbe Spiel spielen, erscheinen sie hier.', 'No time together measured yet. As soon as two of your people play the same game at the same time, they show up here.')}</div></div>`;
   } else {
     const pos = layoutGraph(g.nodes, g.edges);
     const maxMs = Math.max(...g.edges.map((e) => e.ms));
@@ -52,27 +53,28 @@ async function renderGraph(main, err) {
     const r = (n) => 14 + 10 * Math.sqrt(n.total / maxTotal);
     main.innerHTML = err + head + `
       <div class="card graph-card">
-        <svg viewBox="0 0 ${GRAPH_W} ${GRAPH_H}" class="graph" role="img" aria-label="Netz: wer mit wem spielt">
+        <svg viewBox="0 0 ${GRAPH_W} ${GRAPH_H}" class="graph" role="img" aria-label="${T('Netz: wer mit wem spielt', 'Network: who plays with whom')}">
           <defs>${g.nodes.filter((n) => n.avatarUrl).map((n) => `<pattern id="av${n.id}" patternContentUnits="objectBoundingBox" width="1" height="1"><image href="${esc(n.avatarUrl)}" width="1" height="1" preserveAspectRatio="xMidYMid slice"/></pattern>`).join('')}</defs>
           ${g.edges.map((e) => {
             const p = pos.get(e.a), q = pos.get(e.b), k = e.ms / maxMs;
-            const tip = esc(`${name(e.a)} & ${name(e.b)}: ${fmtDur(e.ms)} zusammen`);
+            const tip = esc(`${name(e.a)} & ${name(e.b)}: ${fmtDur(e.ms)} ${T('zusammen', 'together')}`);
             return `<g class="edge" data-tip="${tip}"><line x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}" class="hit"/>
               <line x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}" stroke-width="${(1.5 + 7 * k).toFixed(1)}" stroke-opacity="${(0.25 + 0.6 * k).toFixed(2)}"/></g>`;
           }).join('')}
           ${g.nodes.map((n) => {
             const p = pos.get(n.id);
-            return `<g class="node" data-person="${n.id}" data-tip="${esc(`${n.name}: ${fmtDur(n.total)} mit anderen gespielt`)}" transform="translate(${p.x.toFixed(1)},${p.y.toFixed(1)})">
+            return `<g class="node" data-person="${n.id}" data-tip="${esc(`${n.name}: ${fmtDur(n.total)} ${T('mit anderen gespielt', 'played with others')}`)}" transform="translate(${p.x.toFixed(1)},${p.y.toFixed(1)})">
               <circle r="${(r(n) + 3).toFixed(1)}" class="ring ${n.fav ? 'fav' : ''}"/>
               <circle r="${r(n).toFixed(1)}" fill="${n.avatarUrl ? `url(#av${n.id})` : 'var(--surface-2)'}"/>
               <text y="${(r(n) + 15).toFixed(1)}" text-anchor="middle">${esc(n.name.length > 14 ? n.name.slice(0, 13) + '…' : n.name)}</text>
             </g>`;
           }).join('')}
         </svg>
-        ${g.alone ? `<div class="hint" style="margin:8px 0 0">${g.alone} ${g.alone === 1 ? 'Person hat' : 'Personen haben'} in diesem Zeitraum mit niemandem aus deiner Liste zusammen gespielt und ${g.alone === 1 ? 'fehlt' : 'fehlen'} deshalb.</div>` : ''}
+        ${g.alone ? `<div class="hint" style="margin:8px 0 0">${T(`${g.alone} ${g.alone === 1 ? 'Person hat' : 'Personen haben'} in diesem Zeitraum mit niemandem aus deiner Liste zusammen gespielt und ${g.alone === 1 ? 'fehlt' : 'fehlen'} deshalb.`,
+          `${pplTxt(g.alone)} didn't play with anyone from your list in this period and ${g.alone === 1 ? 'is' : 'are'} therefore not shown.`)}</div>` : ''}
       </div>
       <div class="card">
-        <h2>Stärkste Verbindungen</h2>
+        <h2>${T('Stärkste Verbindungen', 'Strongest connections')}</h2>
         <div class="pairs">${g.edges.slice(0, 10).map((e, i) => `<div class="pair"><span class="rank">${i + 1}</span><span><button class="linkish" data-person="${e.a}">${esc(name(e.a))}</button> &amp; <button class="linkish" data-person="${e.b}">${esc(name(e.b))}</button></span><span class="val">${fmtDur(e.ms)}</span></div>`).join('')}</div>
       </div>`;
   }

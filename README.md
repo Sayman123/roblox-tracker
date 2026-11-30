@@ -1,16 +1,51 @@
 # 🎮 Roblox Tracker
 
+**A Windows desktop app that keeps an eye out for you:** which of your Roblox people are online right now, what they play, for how long and with whom? Plus stats, a server finder and a market for limiteds.
+
+The app runs quietly next to the clock in the taskbar and checks every minute who is online. Available in **English and German** (Settings → Language).
+
+## ⬇️ Install
+
+1. Under [Releases](https://github.com/Sayman123/roblox-tracker/releases/latest), download **`Roblox-Tracker-Setup-….exe`** and run it.
+2. Windows warns on the first start because the app isn't signed: **"More info" → "Run anyway"**.
+3. Done. After that you install new versions right in the app with **"Update now"**.
+
+## ✨ What the app does
+
+| | |
+|---|---|
+| 🟢 **Live status** | Who is online, in game or in Roblox Studio, since when and in which game. People in groups, with favourites. |
+| 🔔 **Alerts** | Windows notifications and optionally Discord when someone comes online, starts a game, plays together with others or earns a badge. At most once a day per person, everything can be switched off. |
+| 📊 **Stats** | Playtime per day and game, timeline, records and streaks, week heatmap, friends and follower history, prediction of when someone comes online. |
+| 👤 **Profiles** | Avatar history with pictures, name changes, groups, own games, inventory with limiteds, mutual friends. |
+| 🗓️ **My week** | Your own playtime per week and which games you played the most. |
+| 🕹️ **Games & server finder** | What your people play, game updates, and a server finder that picks the server with the best ping and enough room. |
+| 💎 **Market** | Your limiteds with value and RAP, price drops, cheap offers, new items in the catalog and a watchlist with price alarm. Hints only, no buying advice. |
+| 🕸️ **Friend circle** | Who plays with whom, shown as a network. Plus the best time to catch everyone online. |
+| 🛡️ **Safe & private** | Daily backups, export as Excel file, detection of Roblox outages. |
+
+## 🔒 Your data
+
+- **Everything stays on your PC.** There is no server, the app only asks the public interfaces of Roblox and Rolimons.
+- The **Roblox login is optional**. It unlocks a few extras, e.g. badges, friends lists and joining servers. The login is stored with Windows encryption, only sent to roblox.com and only used for reading.
+- All measured times are kept when you update.
+
+<details>
+<summary><b>🇩🇪 Auf Deutsch lesen</b></summary>
+
+### 🎮 Roblox Tracker
+
 **Desktop-App für Windows, die für dich mitschaut:** Wer von deinen Roblox-Leuten ist gerade online, was spielen sie, wie lange und mit wem? Dazu Statistiken, ein Server-Finder und ein Markt für Limiteds.
 
-Die App läuft leise neben der Uhr in der Taskleiste und prüft jede Minute, wer online ist.
+Die App läuft leise neben der Uhr in der Taskleiste und prüft jede Minute, wer online ist. Es gibt sie auf **Deutsch und Englisch** (Einstellungen → Sprache).
 
-## ⬇️ Installieren
+### ⬇️ Installieren
 
 1. Unter [Releases](https://github.com/Sayman123/roblox-tracker/releases/latest) die Datei **`Roblox-Tracker-Setup-….exe`** herunterladen und starten.
 2. Windows warnt beim ersten Start, weil die App nicht signiert ist: **„Weitere Informationen“ → „Trotzdem ausführen“**.
 3. Fertig. Neue Versionen installierst du danach direkt in der App mit **„Jetzt updaten“**.
 
-## ✨ Was die App kann
+### ✨ Was die App kann
 
 | | |
 |---|---|
@@ -24,8 +59,10 @@ Die App läuft leise neben der Uhr in der Taskleiste und prüft jede Minute, wer
 | 🕸️ **Freundeskreis** | Wer spielt mit wem: als Netz dargestellt. Dazu die beste Uhrzeit, um alle online zu erwischen. |
 | 🛡️ **Sicher & privat** | Backups jeden Tag, Export als Excel-Datei, Erkennung von Roblox-Störungen. |
 
-## 🔒 Deine Daten
+### 🔒 Deine Daten
 
 - **Alles bleibt auf deinem PC.** Es gibt keinen Server, die App fragt nur die öffentlichen Schnittstellen von Roblox und Rolimons ab.
 - Der **Roblox-Login ist freiwillig**. Er schaltet ein paar Extras frei, z. B. Badges, Freundeslisten und das Beitreten in Server. Der Login wird mit der Windows-Verschlüsselung gespeichert, nur an roblox.com geschickt und nur zum Lesen benutzt.
 - Bei einem Update bleiben alle gemessenen Zeiten erhalten.
+
+</details>
