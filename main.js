@@ -931,8 +931,11 @@ async function rolimons() {
 /** Current price per asset: cheapest resale offer, otherwise the shop price while it is still for sale. */
 async function currentPrices(ids) {
   const out = {};
-  for (const d of await R.getCatalogDetails(ids)) {
-    out[d.id] = d.lowestPrice || d.lowestResalePrice || (d.unitsAvailableForConsumption !== 0 && d.price > 0 ? d.price : 0);
+  for (let i = 0; i < ids.length; i += 100) {
+    if (i) await sleep(1500); // Roblox answers 429 to ~10 quick requests in a row
+    let list;
+    try { list = await R.getCatalogDetails(ids.slice(i, i + 100)); } catch (e) { if (!i) throw e; log('warn', 'prices partly missing', e); break; }
+    for (const d of list) out[d.id] = d.lowestPrice || d.lowestResalePrice || (d.unitsAvailableForConsumption !== 0 && d.price > 0 ? d.price : 0);
   }
   return out;
 }
@@ -958,27 +961,32 @@ ipcMain.handle('market-mine', async () => {
 });
 
 let dealCache = { t: 0, lowest: {} };
+const DEAL_ITEMS = 1000;
 ipcMain.handle('market-deals', async () => {
   let items;
   try { items = await rolimons(); } catch { return { error: 'Rolimons ist gerade nicht erreichbar. Später nochmal versuchen.' }; }
   const now = Date.now(), w = watched();
   const drops = L.findDrops(items, market.snaps, now).slice(0, 30);
-  if (now - dealCache.t > 15 * 60 * 1000) { // cheapest offers of the 300 most valuable limiteds, every 15 min
-    const top = Object.values(items).sort((a, b) => b.value - a.value).slice(0, 300).map((i) => i.id);
+  if (now - dealCache.t > 15 * 60 * 1000) { // cheapest offers of the 1000 most valuable limiteds, every 15 min (~15 s)
+    const top = Object.values(items).filter((i) => i.value > 0).sort((a, b) => b.value - a.value).slice(0, DEAL_ITEMS).map((i) => i.id);
     try { dealCache = { t: now, lowest: await currentPrices(top) }; } catch (e) { log('warn', 'deal prices failed', e); }
   }
   const deals = L.findDeals(items, dealCache.lowest).slice(0, 30);
   const thumbs = await thumbsFor([...drops, ...deals].map((i) => i.id));
   const pack = (i) => ({ ...i, assetId: i.id, img: thumbs[i.id] || null, watched: w.has(i.id) });
-  return { drops: drops.map(pack), deals: deals.map(pack), days: Object.keys(market.snaps).length, dealsTime: dealCache.t || null };
+  return { drops: drops.map(pack), deals: deals.map(pack), days: Object.keys(market.snaps).length, dealsTime: dealCache.t || null, dealItems: DEAL_ITEMS };
 });
 
 let newCache = { t: 0, list: null };
 ipcMain.handle('market-new', async () => {
   if (!newCache.list || Date.now() - newCache.t > 10 * 60 * 1000) {
     try {
-      const details = (await R.getCatalogDetails(await R.searchNewCollectibles())).filter((d) => d.totalQuantity >= 10); // no one-off items
+      // right after the deal check Roblox often answers 429 for a few seconds: try again twice
+      const retry = async (fn) => { for (let i = 0; ; i++) { try { return await fn(); } catch (e) { if (e.status !== 429 || i >= 2) throw e; await sleep(8000); } } };
+      const ids = await retry(() => R.searchNewCollectibles());
+      const details = (await retry(() => R.getCatalogDetails(ids))).filter((d) => d.totalQuantity >= 10); // no one-off items
       const thumbs = await thumbsFor(details.map((d) => d.id));
+      details.sort((a, b) => Date.parse(b.itemCreatedUtc || 0) - Date.parse(a.itemCreatedUtc || 0));
       newCache = { t: Date.now(), list: details.map((d) => ({ assetId: d.id, name: d.name, creator: d.creatorName, price: d.price || 0, left: d.unitsAvailableForConsumption ?? null, total: d.totalQuantity || null, created: d.itemCreatedUtc, resale: d.lowestResalePrice || 0, img: thumbs[d.id] || null })) };
     } catch (e) { log('warn', 'new items failed', e); if (!newCache.list) return { error: 'Der Katalog ist gerade nicht erreichbar.' }; }
   }

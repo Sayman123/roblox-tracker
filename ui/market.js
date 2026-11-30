@@ -63,7 +63,7 @@ async function renderMarket(main, err) {
     if (d.error) { body.innerHTML = `<div class="card"><div class="none">${esc(d.error)}</div></div>`; return; }
     body.innerHTML = `
       <div class="card"><h2>Gerade günstig angeboten</h2>
-        <div class="hint">Limiteds, deren günstigstes Angebot mindestens 15 % unter dem Wert liegt (geprüft: die 300 wertvollsten, Stand ${d.dealsTime ? fmtTime(d.dealsTime) : '–'}). Oft gibt es dafür einen Grund, zum Beispiel ein fallender Trend.</div>
+        <div class="hint">Limiteds, deren günstigstes Angebot mindestens 15 % unter dem Wert liegt (geprüft: die ${fmtNum(d.dealItems)} wertvollsten, Stand ${d.dealsTime ? fmtTime(d.dealsTime) : '–'}). Oft gibt es dafür einen Grund, zum Beispiel ein fallender Trend.</div>
         ${d.deals.length ? `<div class="mgrid">${d.deals.map((i) => itemCard(i, `
           <div class="mval">${rs(i.lowest)} <span class="chg up">−${Math.round(i.discount * 100)} %</span></div>
           <div class="msub">Wert ${rs(i.value)} · RAP ${rs(i.rap)}</div>${signalsHtml(i)}`)).join('')}</div>` : '<div class="none">Gerade keine auffällig günstigen Angebote.</div>'}
@@ -78,11 +78,15 @@ async function renderMarket(main, err) {
     const n = await api.marketNew();
     if (!still()) return;
     if (n.error) { body.innerHTML = `<div class="card"><div class="none">${esc(n.error)}</div></div>`; return; }
-    body.innerHTML = `<div class="hint" style="margin-bottom:10px">Die neuesten Limited-Items im Katalog (mindestens 10 Stück), Stand ${fmtTime(n.time)}.</div>
-      ${n.items.length ? `<div class="mgrid">${n.items.map((i) => itemCard(i, `
+    const nf = view.newFilter || 'all';
+    const shown = n.items.filter((i) => nf === 'all' || (nf === 'paid' ? i.price > 0 : !i.price));
+    body.innerHTML = `<div class="seg" style="margin-bottom:8px">${[['all', 'Alle'], ['paid', 'Mit Preis'], ['free', 'Gratis']].map(([k, t]) => `<button data-nf="${k}" class="${nf === k ? 'active' : ''}">${t}</button>`).join('')}</div>
+      <div class="hint" style="margin-bottom:10px">Die neuesten Limited-Items im Katalog (mindestens 10 Stück), Stand ${fmtTime(n.time)}.</div>
+      ${shown.length ? `<div class="mgrid">${shown.map((i) => itemCard(i, `
         <div class="mval">${i.price ? rs(i.price) : '<span class="free">Gratis</span>'}${i.resale ? ` <span class="msub">· weiter ab ${rs(i.resale)}</span>` : ''}</div>
         <div class="msub">${i.left != null && i.total ? `${fmtNum(i.left)} von ${fmtNum(i.total)} übrig` : ''}${i.creator ? ` · von ${esc(i.creator)}` : ''}</div>
         <div class="msub">neu ${fmtAgo(Date.parse(i.created))}</div>`)).join('')}</div>` : '<div class="card"><div class="none">Gerade nichts Neues.</div></div>'}`;
+    body.querySelectorAll('[data-nf]').forEach((b) => b.addEventListener('click', () => { view.newFilter = b.dataset.nf; renderMarket(main, err); }));
   } else {
     const w = await api.watchList();
     if (!still()) return;

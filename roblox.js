@@ -150,8 +150,11 @@ async function getClassicCollectibleIds(userId) {
 
 /** Newest collectibles (UGC limiteds) in the catalog -> asset ids */
 async function searchNewCollectibles() {
-  const r = await req('https://catalog.roblox.com/v1/search/items?category=All&salesTypeFilter=2&sortType=3&limit=60');
-  return r.data.filter((x) => x.itemType === 'Asset').map((x) => x.id);
+  // the plain search is almost only free UGC limiteds, so the paid ones get their own query
+  const urls = ['', '&minPrice=1'].map((q) => 'https://catalog.roblox.com/v1/search/items?category=All&salesTypeFilter=2&sortType=3&limit=60' + q);
+  const lists = await Promise.allSettled(urls.map((u) => req(u)));
+  if (lists.every((l) => l.status === 'rejected')) throw lists[0].reason;
+  return [...new Set(lists.flatMap((l) => (l.value?.data || []).filter((x) => x.itemType === 'Asset').map((x) => x.id)))];
 }
 
 async function getPresence(ids) {
