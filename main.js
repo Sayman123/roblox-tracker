@@ -514,7 +514,8 @@ async function checkUpdate() {
     const info = rel.assets?.find((a) => a.name === 'latest.json');
     if (L.isNewer(version, app.getVersion()) && exe && info && githubFile(exe.browser_download_url) && githubFile(info.browser_download_url)) {
       const meta = await (await fetch(info.browser_download_url, { signal: AbortSignal.timeout(15000) })).json();
-      const notes = String(rel.body || '').replace(/\r/g, '').trim().slice(0, 1200);
+      // only the "Neu in Version" part of the release page, not the app overview above it
+      const notes = String(rel.body || '').replace(/\r/g, '').split(/^## 🆕 Neu in Version[^\n]*\n/m).at(-1).trim().slice(0, 1200);
       update = /^[0-9a-f]{64}$/.test(meta.sha256) ? { version, url: exe.browser_download_url, sha256: meta.sha256, notes, size: exe.size } : null;
     } else update = null;
   } catch (e) { log('warn', 'update check failed', e); } // keep what we knew; try again next hour

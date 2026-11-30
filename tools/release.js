@@ -21,6 +21,16 @@ for (const f of fs.readdirSync(dir).filter((f) => /^Roblox-Tracker-Setup-.*\.exe
 
 // GitHub release: tag vX.Y.Z with the installer and latest.json (sha256 for the check before installing)
 if (!updateRepo) { console.log('updateRepo fehlt in package.json: nur lokal kopiert nach', dir); process.exit(0); }
-const notes = process.env.RELEASE_NOTES || `Roblox Tracker ${version}`;
+// release page = README (what the app does) + what is new; the app's update banner shows only the part after NEW_HEADING
+const NEW_HEADING = '## 🆕 Neu in Version';
+const news = (process.env.RELEASE_NOTES || '').replace(/^Neu in [\d.]+:\s*/i, '').trim() || 'Kleine Verbesserungen.';
+const notes = `${fs.readFileSync(path.join(root, 'README.md'), 'utf8').trim()}
+
+---
+
+${NEW_HEADING} ${version}
+
+${news}
+`;
 execFileSync('gh', ['release', 'create', `v${version}`, src, info, '--repo', updateRepo, '--title', `Version ${version}`, '--notes', notes], { stdio: 'inherit' });
 console.log(`Update ${version} veröffentlicht auf github.com/${updateRepo}/releases`);
