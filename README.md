@@ -4,6 +4,8 @@
 
 The app runs quietly next to the clock in the taskbar and checks every minute who is online. Available in **English and German** (Settings → Language).
 
+<img src="https://raw.githubusercontent.com/Sayman123/roblox-tracker/main/docs/overview.png" alt="Overview: who is online and what they play">
+
 ## ⬇️ Install
 
 1. Under [Releases](https://github.com/Sayman123/roblox-tracker/releases/latest), download **`Roblox-Tracker-Setup-….exe`** and run it.
@@ -23,6 +25,16 @@ The app runs quietly next to the clock in the taskbar and checks every minute wh
 | 💎 **Market** | Your limiteds with value and RAP, price drops, cheap offers, new items in the catalog and a watchlist with price alarm. Hints only, no buying advice. |
 | 🕸️ **Friend circle** | Who plays with whom, shown as a network. Plus the best time to catch everyone online. |
 | 🛡️ **Safe & private** | Daily backups, export as Excel file, detection of Roblox outages. |
+
+## 📸 Screenshots
+
+| | |
+|---|---|
+| <img src="https://raw.githubusercontent.com/Sayman123/roblox-tracker/main/docs/person.png" alt="Stats of a person"><br>**Stats per person:** playtime, records, timeline | <img src="https://raw.githubusercontent.com/Sayman123/roblox-tracker/main/docs/person-heatmap.png" alt="Week heatmap and badges"><br>**Week heatmap, badges, friends & followers** |
+| <img src="https://raw.githubusercontent.com/Sayman123/roblox-tracker/main/docs/friend-circle.png" alt="Friend circle network"><br>**Friend circle:** who plays with whom | <img src="https://raw.githubusercontent.com/Sayman123/roblox-tracker/main/docs/server-finder.png" alt="Server finder"><br>**Server finder:** best ping, one click to join |
+| <img src="https://raw.githubusercontent.com/Sayman123/roblox-tracker/main/docs/my-week.png" alt="My week"><br>**My week:** your own playtime and who you play with | |
+
+<sub>Screenshots with made-up example people and games.</sub>
 
 ## 🔒 Your data
 
@@ -58,6 +70,8 @@ Die App läuft leise neben der Uhr in der Taskleiste und prüft jede Minute, wer
 | 💎 **Markt** | Deine Limiteds mit Wert und RAP, Preisstürze, günstige Angebote, neue Items im Katalog und eine Merkliste mit Preis-Alarm. Nur Hinweise, keine Kaufempfehlung. |
 | 🕸️ **Freundeskreis** | Wer spielt mit wem: als Netz dargestellt. Dazu die beste Uhrzeit, um alle online zu erwischen. |
 | 🛡️ **Sicher & privat** | Backups jeden Tag, Export als Excel-Datei, Erkennung von Roblox-Störungen. |
+
+<sub>Bilder: siehe oben (mit erfundenen Beispiel-Leuten und -Spielen).</sub>
 
 ### 🔒 Deine Daten
 

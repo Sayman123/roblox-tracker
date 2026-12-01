@@ -12,7 +12,7 @@ function eventText(e) {
     case 'item': return esc(e.text);
     case 'badge': return T(`hat das Badge ${g(e.badge)} geholt${e.gameName ? ` in ${g(e.gameName)}` : ''}${e.n > 1 ? ` (+${e.n - 1} weitere)` : ''}`,
       `earned the badge ${g(e.badge)}${e.gameName ? ` in ${g(e.gameName)}` : ''}${e.n > 1 ? ` (+${e.n - 1} more)` : ''}`);
-    case 'friends': return T(`hat ${e.n === 1 ? 'einen neuen Freund' : `${e.n} neue Freunde`}`, `has ${e.n === 1 ? 'a new friend' : `${e.n} new friends`}`) + `: ${e.names.map(esc).join(', ')}${e.n > e.names.length ? ' …' : ''}`;
+    case 'friends': return T(`hat ${e.n === 1 ? 'einen neuen Freund' : `${e.n} neue Freunde`}`, `has ${e.n === 1 ? 'a new friend' : `${e.n} new friends`}`) + `: ${(e.names || []).map(esc).join(', ')}${e.n > (e.names || []).length ? ' …' : ''}`;
     case 'outage': return T(`Roblox hatte eine Störung (ab ${fmtTime(e.since)})`, `Roblox had an outage (from ${fmtTime(e.since)})`);
     case 'profile': return T(`hat ${e.fields.map((f) => ({ name: 'den Benutzernamen', displayName: 'den Anzeigenamen', avatar: 'den Avatar' })[f]).join(' und ')} geändert`,
       `changed their ${e.fields.map((f) => ({ name: 'username', displayName: 'display name', avatar: 'avatar' })[f]).join(' and ')}`);

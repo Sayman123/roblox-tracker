@@ -1113,7 +1113,7 @@ ipcMain.handle('home', async () => {
     records: L.records(state.sessions, me, now, state.archive.longest[me]),
   } : null;
   const events = (state.events || []).slice(-25).reverse()
-    .map((e) => ({ ...e, name: state.users[e.userId]?.displayName, avatarUrl: state.users[e.userId]?.avatarUrl, names: e.ids?.map((id) => state.users[id]?.displayName).filter(Boolean) }))
+    .map((e) => ({ ...e, name: state.users[e.userId]?.displayName, avatarUrl: state.users[e.userId]?.avatarUrl, names: e.ids ? e.ids.map((id) => state.users[id]?.displayName).filter(Boolean) : e.names }))
     .filter((e) => e.name || e.names?.length || ['update', 'deal', 'item'].includes(e.kind));
   // offline people who will probably come online within the next 3 hours
   const recent = recentForPrediction(now);
