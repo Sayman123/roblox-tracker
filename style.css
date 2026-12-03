@@ -440,16 +440,53 @@ body.widget { display: block; overflow: hidden auto; }
 .upd { display: inline-block; margin-left: 8px; padding: 0 7px; border-radius: 999px; background: #3a2b10; color: #f5d79a; font-size: 11px; font-weight: 600; vertical-align: 1px; white-space: nowrap; }
 
 /* Freundeskreis graph */
+.gtools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+.gtools .seg { margin: 0; }
+.gk { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 13px; }
+.gk input { accent-color: var(--accent); width: 120px; }
+.gwrap { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 14px; align-items: start; }
+.gwrap > .card { margin-bottom: 0; }
+.gwrap + .card { margin-top: 14px; }
+@media (max-width: 1100px) { .gwrap { grid-template-columns: 1fr; } }
 .graph-card { padding: 8px; }
 .graph { width: 100%; height: auto; display: block; }
-.graph .edge line { stroke: var(--accent); stroke-linecap: round; }
+.graph .hull { fill: var(--gc); fill-opacity: .07; stroke: var(--gc); stroke-opacity: .25; stroke-width: 1.5; transition: fill-opacity .15s; }
+.graph .hull.hi { fill-opacity: .16; stroke-opacity: .6; }
+.graph .edge line { stroke-linecap: round; transition: opacity .15s; }
 .graph .edge line.hit { stroke: transparent; stroke-width: 14; }
-.graph .edge:hover line:not(.hit) { stroke: #86b6ef; stroke-opacity: 1; }
-.graph .node { cursor: pointer; }
-.graph .node .ring { fill: var(--surface); stroke: var(--line); stroke-width: 2; }
-.graph .node .ring.fav { stroke: #fab219; }
-.graph .node:hover .ring { stroke: var(--accent); }
+.graph .edge:hover line:not(.hit) { stroke-opacity: 1; }
+.graph .node { cursor: pointer; transition: opacity .15s; }
+.graph .node .ring { fill: var(--surface); stroke-width: 3; }
+.graph .node .star { fill: #fab219; font-size: 13px; }
+.graph .node:hover .ring { stroke-width: 4.5; }
 .graph .node text { fill: var(--text-2); font-size: 12px; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; }
+.graph.focus .node:not(.hi), .graph.focus .edge:not(.hi) { opacity: .12; }
+.graph.focus .hull:not(.hi) { opacity: .4; }
+.graph { max-height: 72vh; }
+.graph.focus .node.hi text { fill: var(--text); font-weight: 600; }
+.gside { position: relative; }
+.gside .gclose { position: absolute; top: 10px; right: 10px; border: 0; background: none; color: var(--text-2); cursor: pointer; }
+.glegend { display: flex; gap: 8px; align-items: flex-start; padding: 7px 6px; border-radius: 8px; cursor: default; font-size: 13px; color: var(--text-2); }
+.glegend:hover { background: var(--surface-2); color: var(--text); }
+.glegend i { width: 12px; height: 12px; border-radius: 50%; background: var(--gc); flex: none; margin-top: 3px; }
+.gchead { display: flex; gap: 10px; align-items: center; border: 0; background: none; padding: 0; margin-bottom: 10px; text-align: left; cursor: pointer; color: inherit; }
+.gchead img, .gchead .ph { width: 44px; height: 44px; border-radius: 50%; box-shadow: 0 0 0 3px var(--gc, var(--line)); flex: none; }
+.gchead b, .gchead small { display: block; }
+.gchead small { color: var(--muted); }
+.gpartners { display: flex; flex-direction: column; gap: 4px; }
+.gpart { display: grid; grid-template-columns: 26px 1fr auto; grid-template-rows: auto 4px; column-gap: 8px; align-items: center; border: 0; background: none; color: inherit; padding: 4px; border-radius: 6px; text-align: left; cursor: pointer; }
+.gpart:hover { background: var(--surface-2); }
+.gpart img, .gpart .ph { width: 26px; height: 26px; border-radius: 50%; grid-row: span 2; }
+.gpn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.gpn small { color: var(--muted); margin-left: 6px; }
+.gpv { font-size: 12px; color: var(--text-2); }
+.gpbar { grid-column: 2 / 4; height: 4px; background: var(--surface-2); border-radius: 2px; overflow: hidden; }
+.gpbar i { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
+.gcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.gcards .card { margin: 0; border-top: 3px solid var(--gc); }
+.galone { display: flex; flex-wrap: wrap; gap: 6px; }
+.galone .chip { cursor: pointer; border: 0; color: inherit; }
+.pairs .pg { color: var(--muted); }
 .pairs { display: grid; gap: 2px; margin-top: 8px; }
 .pair { display: grid; grid-template-columns: 26px 1fr auto; gap: 10px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
 .pair:last-child { border-bottom: 0; }

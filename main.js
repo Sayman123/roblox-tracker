@@ -1105,15 +1105,19 @@ async function checkWatch() {
 }
 
 // ---------- Freundeskreis (who plays with whom) ----------
-ipcMain.handle('graph', (_e, days) => {
+ipcMain.handle('graph', (_e, days, k) => {
   const now = Date.now(), from = now - (Number(days) || 30) * DAY;
   const edges = L.pairTogether(state.sessions.filter((x) => x.end > from), from, now)
     .filter((p) => state.users[p.a] && state.users[p.b] && p.ms >= 15 * 60 * 1000)
-    .slice(0, 120);
+    .slice(0, 400);
   const total = {};
   for (const e of edges) { total[e.a] = (total[e.a] || 0) + e.ms; total[e.b] = (total[e.b] || 0) + e.ms; }
   const nodes = Object.keys(total).map(Number).map((id) => ({ id, name: state.users[id].displayName, avatarUrl: state.users[id].avatarUrl, total: total[id], fav: !!state.users[id].fav }));
-  return { nodes, edges, alone: Object.keys(state.users).length - nodes.length };
+  const strong = new Set(L.strongEdges(edges, Number(k) || 3));
+  for (const e of edges) e.strong = strong.has(e);
+  const groups = L.findGroups(nodes.map((n) => n.id), [...strong]);
+  const alone = Object.values(state.users).filter((u) => !total[u.id]).map((u) => ({ id: u.id, name: u.displayName, avatarUrl: u.avatarUrl }));
+  return { nodes, edges, groups, alone };
 });
 
 // ---------- Home ----------

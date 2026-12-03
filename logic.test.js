@@ -364,6 +364,19 @@ test('pairTogether: overlap per pair in the same game, matches togetherTime', ()
   const p = L.pairTogether(s, 0, 1e9);
   assert.deepStrictEqual(p.map((x) => [x.a, x.b, x.ms / M]), [[1, 2, 30], [1, 3, 10], [2, 3, 20]].sort((x, y) => y[2] - x[2]));
   assert.strictEqual(p.find((x) => x.a === 1 && x.b === 2).ms, L.togetherTime(s, 1, 0, 1e9).find((t) => t.id === 2).ms);
+  assert.strictEqual(p[0].game, 'Blox');
+});
+
+test('strongEdges keeps the top k per person', () => {
+  const e = [{ a: 1, b: 2, ms: 9 }, { a: 1, b: 3, ms: 8 }, { a: 2, b: 3, ms: 7 }, { a: 1, b: 4, ms: 1 }];
+  assert.deepStrictEqual(L.strongEdges(e, 1).map((x) => x.a + '-' + x.b), ['1-2', '1-3', '1-4']); // 1-4 kept: it is 4's strongest
+  assert.strictEqual(L.strongEdges(e, 5).length, 4);
+});
+
+test('findGroups splits two cliques with a weak bridge', () => {
+  const e = [{ a: 1, b: 2, ms: 10 }, { a: 2, b: 3, ms: 10 }, { a: 1, b: 3, ms: 10 }, { a: 4, b: 5, ms: 10 }, { a: 5, b: 6, ms: 10 }, { a: 4, b: 6, ms: 10 }, { a: 3, b: 4, ms: 1 }];
+  const g = L.findGroups([1, 2, 3, 4, 5, 6, 7], e).map((x) => x.sort());
+  assert.deepStrictEqual(g.sort(), [[1, 2, 3], [4, 5, 6]]);
 });
 
 test('market: parse Rolimons, 7-day change, drops, deals, alarms', () => {

@@ -470,12 +470,48 @@ function pairTogether(sessions, from, to) {
         const ov = Math.max(0, Math.min(x.end, y.end, to) - Math.max(x.start, y.start, from));
         if (!ov) continue;
         const k = x.userId < y.userId ? `${x.userId}:${y.userId}` : `${y.userId}:${x.userId}`;
-        pairs[k] = (pairs[k] || 0) + ov;
+        const pr = (pairs[k] ??= { ms: 0, games: {} });
+        pr.ms += ov;
+        pr.games[x.gameName] = (pr.games[x.gameName] || 0) + ov;
       }
       active.push(x);
     }
   }
-  return Object.entries(pairs).map(([k, ms]) => { const [a, b] = k.split(':').map(Number); return { a, b, ms }; }).sort((p, q) => q.ms - p.ms);
+  return Object.entries(pairs).map(([k, { ms, games }]) => {
+    const [a, b] = k.split(':').map(Number);
+    return { a, b, ms, game: Object.entries(games).sort((p, q) => q[1] - p[1])[0]?.[0] || null };
+  }).sort((p, q) => q.ms - p.ms);
+}
+
+/** Keep an edge only if it is among the k strongest of at least one of its two people (edges sorted strongest first). */
+function strongEdges(edges, k) {
+  const n = {};
+  return edges.filter((e) => {
+    const keep = (n[e.a] || 0) < k || (n[e.b] || 0) < k;
+    n[e.a] = (n[e.a] || 0) + 1; n[e.b] = (n[e.b] || 0) + 1;
+    return keep;
+  });
+}
+
+/** Cliques: weighted label propagation, deterministic. -> [[ids...], ...] biggest first; groups of 1 left out. */
+function findGroups(ids, edges) {
+  const label = Object.fromEntries(ids.map((id) => [id, id]));
+  const nb = {};
+  for (const e of edges) { (nb[e.a] ??= []).push([e.b, e.ms]); (nb[e.b] ??= []).push([e.a, e.ms]); }
+  const order = [...ids].sort((a, b) => a - b);
+  for (let round = 0; round < 20; round++) {
+    let changed = false;
+    for (const id of order) {
+      const w = {};
+      for (const [o, ms] of nb[id] || []) w[label[o]] = (w[label[o]] || 0) + ms;
+      const best = Object.entries(w).sort((p, q) => q[1] - p[1] || p[0] - q[0])[0];
+      if (best && Number(best[0]) !== label[id]) { label[id] = Number(best[0]); changed = true; }
+    }
+    if (!changed) break;
+  }
+  const g = {};
+  for (const id of ids) (g[label[id]] ??= []).push(id);
+  return Object.values(g).filter((x) => x.length > 1).sort((p, q) => q.length - p.length);
 }
 
 // ---------- Market (limiteds) ----------
@@ -626,4 +662,4 @@ function releaseNotes(body, lang) {
   return ((lang === 'en' && en ? en[1] : de) || '').trim().slice(0, 1200);
 }
 
-module.exports = { addPlayerPoint, busyHours, badgeRanking, releaseNotes, newBadges, addCount, friendDiff, weekHeatmap, massDrop, toCsv, applyPresence, timeByGame, totals, daySegments, hourProfile, diffProfile, togetherGroups, newTogether, addValuePoint, parseNames, avatarSignature, rateServers, weekStart, addDays, weekDays, records, weeklyRecap, firstToday, recapDue, predictOnline, activityTrend, missingPerson, detectGameUpdates, pairTogether, parseRolimons, dayKey, priceChange, findDrops, findDeals, watchAlerts, ownItemAlerts, isNewer, gamesOverview, weekTotals, lastSeen, longestStretches, togetherTime, addTogether, mergeTogether, compactSessions, WEBHOOK_RE, MIN };
+module.exports = { strongEdges, findGroups, addPlayerPoint, busyHours, badgeRanking, releaseNotes, newBadges, addCount, friendDiff, weekHeatmap, massDrop, toCsv, applyPresence, timeByGame, totals, daySegments, hourProfile, diffProfile, togetherGroups, newTogether, addValuePoint, parseNames, avatarSignature, rateServers, weekStart, addDays, weekDays, records, weeklyRecap, firstToday, recapDue, predictOnline, activityTrend, missingPerson, detectGameUpdates, pairTogether, parseRolimons, dayKey, priceChange, findDrops, findDeals, watchAlerts, ownItemAlerts, isNewer, gamesOverview, weekTotals, lastSeen, longestStretches, togetherTime, addTogether, mergeTogether, compactSessions, WEBHOOK_RE, MIN };
