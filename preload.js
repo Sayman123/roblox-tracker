@@ -40,6 +40,7 @@ contextBridge.exposeInMainWorld('api', {
   logError: call('log-error'),
   serverGames: call('server-games'),
   home: call('home'),
+  badges: call('badges'),
   mutual: call('mutual'),
   graph: call('graph'),
   marketMine: call('market-mine'),

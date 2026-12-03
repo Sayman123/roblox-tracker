@@ -209,7 +209,6 @@ async function getProfile(id) {
     req(`https://games.roblox.com/v2/users/${id}/games?accessFilter=Public&limit=50&sortOrder=Desc`),
     getThumbs([id], 'avatar', '420x420'),
   ]);
-  const badges = await allBadges(id).catch((e) => ({ list: [], error: e.status === 403 ? 'private' : e.status === 401 ? 'login' : 'failed' }));
   return {
     user: val(user),
     friends: val(friends)?.count ?? null,
@@ -218,29 +217,54 @@ async function getProfile(id) {
     groups: (val(groups)?.data || []).map((g) => ({ id: g.group.id, name: g.group.name, members: g.group.memberCount, role: g.role.name })),
     games: (val(games)?.data || []).map((g) => ({ name: g.name, visits: g.placeVisits, placeId: g.rootPlace?.id })),
     bodyUrl: val(body)?.[id] || null,
-    badges,
   };
 }
 
-const BADGE_PAGES = 5; // shortcut: newest 500 badges, more pages if people collect thousands
-/** All badges of a person, newest first, with icon (needs login). */
-async function allBadges(id) {
-  const raw = await pages(`https://badges.roblox.com/v1/users/${id}/badges?limit=100&sortOrder=Desc`, BADGE_PAGES);
+/** Badges of a person, newest first, with icon, game, rarity and date (needs login). maxPages x 100. */
+async function getUserBadges(id, maxPages = 5) {
+  const raw = [];
+  let cursor = '', more = false;
+  for (let p = 0; p < maxPages; p++) {
+    const url = `https://badges.roblox.com/v1/users/${id}/badges?limit=100&sortOrder=Desc${cursor ? '&cursor=' + encodeURIComponent(cursor) : ''}`;
+    const r = p ? await retryOnce(() => req(url)) : await req(url); // first page: real errors (403/401) go to the caller
+    if (!r) { more = true; break; } // Roblox gave up mid-way: keep what we have, "load all" stays offered
+    raw.push(...r.data);
+    cursor = r.nextPageCursor;
+    if (!cursor) break;
+    more = p === maxPages - 1;
+  }
   if (!raw.length && (await req(`https://inventory.roblox.com/v1/users/${id}/can-view-inventory`).catch(() => ({}))).canView === false) {
     return { list: [], error: 'private' }; // hidden inventory: Roblox answers with an empty list, not 403
   }
   const placeIds = [...new Set(raw.filter((b) => b.awarder?.type === 'Place').map((b) => b.awarder.id))];
-  const [icons, games] = await Promise.all([
+  const [icons, games, dates] = await Promise.all([
     raw.length ? getBadgeIcons(raw.map((b) => b.id)).catch(() => ({})) : {},
     placeNames(placeIds).catch(() => ({})),
+    awardedDates(id, raw.map((b) => b.id)).catch(() => ({})),
   ]);
-  return { list: raw.map((b) => ({ id: b.id, name: b.displayName || b.name, gameName: games[b.awarder?.id] || null, icon: icons[b.id] || null })), more: raw.length >= BADGE_PAGES * 100 };
+  return {
+    list: raw.map((b) => ({ id: b.id, name: b.displayName || b.name, gameName: games[b.awarder?.id] || null, icon: icons[b.id] || null,
+      rare: b.statistics?.winRatePercentage ?? null, t: dates[b.id] ? Date.parse(dates[b.id]) : null })),
+    more,
+  };
+}
+// one chunk failing (rate limit on "load all") must not cost the others: retry once after a pause, then skip it
+const retryOnce = (fn) => fn().catch(() => new Promise((r) => setTimeout(r, 2500)).then(fn)).catch(() => null);
+/** badgeId -> date the person got it */
+async function awardedDates(userId, badgeIds) {
+  const out = {};
+  for (const c of chunks(badgeIds, 100)) {
+    const r = await retryOnce(() => req(`https://badges.roblox.com/v1/users/${userId}/badges/awarded-dates?badgeIds=${c.join(',')}`));
+    if (!r) break; // rate limited: the rest just has no date, asking on would only cost minutes
+    for (const d of r.data) out[d.badgeId] = d.awardedDate;
+  }
+  return out;
 }
 /** placeId -> game name (the list of a person's badges only names the place). */
 async function placeNames(placeIds) {
   const out = {};
   for (const c of chunks(placeIds, 50)) {
-    for (const p of await req(`https://games.roblox.com/v1/games/multiget-place-details?placeIds=${c.join('&placeIds=')}`)) out[p.placeId] = p.name;
+    for (const p of (await retryOnce(() => req(`https://games.roblox.com/v1/games/multiget-place-details?placeIds=${c.join('&placeIds=')}`))) || []) out[p.placeId] = p.name;
   }
   return out;
 }
@@ -320,8 +344,8 @@ async function getBadge(id) {
 async function getBadgeIcons(ids) {
   const out = {};
   for (const c of chunks(ids, 100)) {
-    const res = await req(`https://thumbnails.roblox.com/v1/badges/icons?badgeIds=${c.join(',')}&size=150x150&format=Png`);
-    for (const t of res.data) if (t.imageUrl) out[t.targetId] = t.imageUrl;
+    const res = await retryOnce(() => req(`https://thumbnails.roblox.com/v1/badges/icons?badgeIds=${c.join(',')}&size=150x150&format=Png`));
+    for (const t of res?.data || []) if (t.imageUrl) out[t.targetId] = t.imageUrl;
   }
   return out;
 }
@@ -331,4 +355,4 @@ async function getSocialCounts(id) {
   return { friends: f.count, followers: fo.count };
 }
 
-module.exports = { getUserBadgeIds, getBadge, getBadgeIcons, getSocialCounts, getResaleData, getClassicCollectibleIds, getRolimons, getCatalogDetails, searchNewCollectibles, getAssetThumbs, searchGames, getServers, getGamesBasic, getAvatars, getGameIcons, setAuth, getAuthUser, getFriendIds, findUsers, getGameInfo, getPresence, getUsers, getThumbs, getGameNames, getProfile, getCollectibles };
+module.exports = { getUserBadges, getUserBadgeIds, getBadge, getBadgeIcons, getSocialCounts, getResaleData, getClassicCollectibleIds, getRolimons, getCatalogDetails, searchNewCollectibles, getAssetThumbs, searchGames, getServers, getGamesBasic, getAvatars, getGameIcons, setAuth, getAuthUser, getFriendIds, findUsers, getGameInfo, getPresence, getUsers, getThumbs, getGameNames, getProfile, getCollectibles };

@@ -316,6 +316,11 @@ test('same game under two language names counts once', () => {
   assert.strictEqual(o.length, 1); assert.strictEqual(o[0].ms, 2000);
 });
 
+test('badgeRanking counts only the time window', () => {
+  const b = { 1: { log: [{ t: 10, n: 2 }, { t: 50, n: 3 }] }, 2: { log: [{ t: 60, n: 4 }] }, 3: { log: [{ t: 5, n: 9 }] }, 4: {} };
+  assert.deepStrictEqual(L.badgeRanking(b, 20), [{ id: 2, n: 4 }, { id: 1, n: 3 }]);
+});
+
 test('detectGameUpdates: at most once a day per game', () => {
   const known = {}, shown = {}, t0 = Date.parse('2026-12-01T12:00:00Z'), H = 3600e3;
   L.detectGameUpdates(known, [{ universeId: 7, updated: '2026-12-01T10:00:00Z' }], shown, t0);

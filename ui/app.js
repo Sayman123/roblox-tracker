@@ -101,6 +101,7 @@ async function refresh() {
   renderList();
   updateTray();
   if (['settings', 'friends', 'servers', 'market'].includes(view.sel)) return; // don't reset forms/lists while the user works in them
+  if (document.activeElement?.matches('.bsearch')) return; // typing in the badge search
   const main = $('#main'), y = main.scrollTop;
   await renderMain();
   main.scrollTop = y; // keep scroll position on the minute refresh

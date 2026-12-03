@@ -433,6 +433,12 @@ function detectGameUpdates(known, games, reported = {}, now = Date.now()) {
   return out;
 }
 
+/** Most new badges since `from` -> [{ id, n }], most first (people with 0 left out). */
+function badgeRanking(badges, from) {
+  return Object.entries(badges || {}).map(([id, b]) => ({ id: Number(id), n: (b.log || []).filter((x) => x.t >= from).reduce((a, x) => a + x.n, 0) }))
+    .filter((x) => x.n > 0).sort((a, b) => b.n - a.n);
+}
+
 /** Time every pair of people spent in the same game at the same time -> [{ a, b, ms }] (a < b), most first. */
 function pairTogether(sessions, from, to) {
   const byGame = {};
@@ -604,4 +610,4 @@ function releaseNotes(body, lang) {
   return ((lang === 'en' && en ? en[1] : de) || '').trim().slice(0, 1200);
 }
 
-module.exports = { releaseNotes, newBadges, addCount, friendDiff, weekHeatmap, massDrop, toCsv, applyPresence, timeByGame, totals, daySegments, hourProfile, diffProfile, togetherGroups, newTogether, addValuePoint, parseNames, avatarSignature, rateServers, weekStart, addDays, weekDays, records, weeklyRecap, firstToday, recapDue, predictOnline, activityTrend, missingPerson, detectGameUpdates, pairTogether, parseRolimons, dayKey, priceChange, findDrops, findDeals, watchAlerts, ownItemAlerts, isNewer, gamesOverview, weekTotals, lastSeen, longestStretches, togetherTime, addTogether, mergeTogether, compactSessions, WEBHOOK_RE, MIN };
+module.exports = { badgeRanking, releaseNotes, newBadges, addCount, friendDiff, weekHeatmap, massDrop, toCsv, applyPresence, timeByGame, totals, daySegments, hourProfile, diffProfile, togetherGroups, newTogether, addValuePoint, parseNames, avatarSignature, rateServers, weekStart, addDays, weekDays, records, weeklyRecap, firstToday, recapDue, predictOnline, activityTrend, missingPerson, detectGameUpdates, pairTogether, parseRolimons, dayKey, priceChange, findDrops, findDeals, watchAlerts, ownItemAlerts, isNewer, gamesOverview, weekTotals, lastSeen, longestStretches, togetherTime, addTogether, mergeTogether, compactSessions, WEBHOOK_RE, MIN };

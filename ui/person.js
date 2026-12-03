@@ -39,7 +39,12 @@ async function renderTab(u) {
     if (!('v' in c)) body.innerHTML = `<div class="loading">${T('Lade Profil…', 'Loading profile…')}</div>`;
     const p = await c.p;
     if (still()) body.innerHTML = profileHtml(p);
-    body.querySelectorAll('.fold').forEach((f) => f.addEventListener('toggle', () => (view[f.dataset.fold === 'badges' ? 'badgesOpen' : 'groupsOpen'] = f.open)));
+    body.querySelectorAll('.fold').forEach((f) => f.addEventListener('toggle', () => {
+      view[f.dataset.fold === 'badges' ? 'badgesOpen' : 'groupsOpen'] = f.open;
+      if (f.open && f.dataset.fold === 'badges') showBadges(f, id);
+    }));
+    const bf = body.querySelector('[data-fold=badges]');
+    if (bf?.open) showBadges(bf, id);
     const col = body.querySelector('.profile > div:last-child');
     if (col && still()) {
       const box = document.createElement('div');
@@ -204,7 +209,7 @@ function profileHtml(p) {
       <details class="card fold" ${view.groupsOpen ? 'open' : ''}><summary><h2>${T('Gruppen', 'Groups')} (${p.groups.length})</h2></summary>
         ${p.groups.length ? `<div class="rows">${p.groups.map((g) => `<button class="row" data-open="group" data-oid="${g.id}"><span>${esc(g.name)}</span><span class="r">${esc(g.role)} · ${fmtNum(g.members)} ${T('Mitglieder', 'members')}</span></button>`).join('')}</div>` : `<div class="none">${T('In keiner Gruppe.', 'Not in any group.')}</div>`}
       </details>
-      ${allBadgesHtml(p.badges)}
+      <details class="card fold" data-fold="badges" ${view.badgesOpen ? 'open' : ''}><summary><h2>Badges <span class="bcount"></span></h2></summary><div class="bbox"></div></details>
       <div class="card"><h2>${T('Selbst erstellte Spiele', 'Own games')} (${p.games.length})</h2>
         ${p.games.length ? `<div class="rows">${p.games.map((g) => `<button class="row" ${g.placeId ? `data-open="game" data-oid="${g.placeId}"` : ''}><span>${esc(g.name)}</span><span class="r">${fmtNum(g.visits)} ${T('Besuche', 'visits')}</span></button>`).join('')}</div>` : `<div class="none">${T('Keine öffentlichen Spiele.', 'No public games.')}</div>`}
       </div>
@@ -212,16 +217,58 @@ function profileHtml(p) {
   </div>`;
 }
 
-function allBadgesHtml(b) {
-  if (!b) return '';
-  const n = b.list.length ? ` (${fmtNum(b.list.length)}${b.more ? '+' : ''})` : '';
+// ---------- All badges (profile tab, loaded when the fold opens) ----------
+const rareTxt = (r) => `${(r * 100).toLocaleString(LOC(), { maximumFractionDigits: r < 0.01 ? 2 : 1 })} %`;
+function showBadges(fold, id, all = false) {
+  if (all || !cache.badges[id]) {
+    const c = (cache.badges[id] = { all, p: api.badges(id, all).catch(() => ({ list: [], error: 'failed' })) });
+    c.p.then((v) => { c.v = v; });
+  }
+  const c = cache.badges[id], box = fold.querySelector('.bbox');
+  if (!('v' in c)) {
+    box.innerHTML = `<div class="loading" style="padding:6px 0">${c.all ? T('Lade alle Badges… Bei sehr vielen dauert das eine Weile.', 'Loading all badges… With very many this takes a while.') : T('Lade Badges…', 'Loading badges…')}</div>`;
+    c.p.then(() => { if (fold.isConnected) showBadges(fold, id); });
+    return;
+  }
+  const b = c.v;
+  fold.querySelector('.bcount').textContent = b.list.length ? `(${fmtNum(b.list.length)}${b.more ? '+' : ''})` : '';
   const why = { login: T('Roblox zeigt Badges nur mit Login. Melde dich unter Einstellungen bei Roblox an.', 'Roblox only shows badges with a login. Log in to Roblox in Settings.'),
-    private: T('Das Inventar ist privat, deshalb zeigt Roblox keine Badges. Die Person kann das in ihren Roblox-Einstellungen unter Privatsphäre ändern.', "The inventory is private, so Roblox shows no badges. The person can change that in their Roblox privacy settings."), failed: T('Badges konnten nicht geladen werden. Später nochmal versuchen.', "Couldn't load the badges. Try again later.") }[b.error];
-  return `<details class="card fold" data-fold="badges" ${view.badgesOpen ? 'open' : ''}><summary><h2>Badges${n}</h2></summary>
-    ${why ? `<div class="none">${why}</div>` : b.list.length ? `<div class="hint">${T('Neueste zuerst.', 'Newest first.')}</div><div class="badges">${b.list.map((x) => `<div class="badge">
+    private: T('Das Inventar ist privat, deshalb zeigt Roblox keine Badges. Die Person kann das in ihren Roblox-Einstellungen unter Privatsphäre ändern.', 'The inventory is private, so Roblox shows no badges. The person can change that in their Roblox privacy settings.'),
+    failed: T('Badges konnten nicht geladen werden. Später nochmal versuchen.', "Couldn't load the badges. Try again later.") }[b.error];
+  if (why || !b.list.length) { box.innerHTML = `<div class="none">${why || T('Noch keine Badges.', 'No badges yet.')}</div>`; if (b.error === 'failed') delete cache.badges[id]; return; }
+  const games = Object.entries(b.list.reduce((m, x) => (x.gameName && (m[x.gameName] = (m[x.gameName] || 0) + 1), m), {})).sort((p, q) => q[1] - p[1]);
+  if (view.badgeGame && !games.some(([g]) => g === view.badgeGame)) view.badgeGame = '';
+  box.innerHTML = `<div class="bctl">
+      <input class="bsearch" type="search" placeholder="${T('Badge suchen…', 'Search badges…')}" value="${esc(view.badgeQ || '')}">
+      <select class="bgame"><option value="">${T('Alle Spiele', 'All games')}</option>${games.map(([g, n]) => `<option value="${esc(g)}" ${view.badgeGame === g ? 'selected' : ''}>${esc(g)} (${n})</option>`).join('')}</select>
+      <div class="seg">${[['new', T('Neueste', 'Newest')], ['rare', T('Seltenste', 'Rarest')]].map(([k, t]) => `<button data-bsort="${k}" class="${(view.badgeSort || 'new') === k ? 'active' : ''}">${t}</button>`).join('')}</div>
+    </div>
+    <div class="hint bnum"></div><div class="badges"></div>
+    ${b.more ? `<button class="btn ball">${T('Alle Badges laden', 'Load all badges')}</button> <span class="hint">${T(`Gerade die neuesten ${fmtNum(b.list.length)}. Bei sehr vielen dauert es eine Weile.`, `Showing the newest ${fmtNum(b.list.length)}. With very many this takes a while.`)}</span>` : ''}`;
+  const grid = box.querySelector('.badges');
+  const draw = () => {
+    const q = (view.badgeQ || '').toLowerCase();
+    let l = b.list.filter((x) => (!view.badgeGame || x.gameName === view.badgeGame) && (!q || x.name.toLowerCase().includes(q) || (x.gameName || '').toLowerCase().includes(q)));
+    if (view.badgeSort === 'rare') l = [...l].sort((p, r) => (p.rare ?? 9) - (r.rare ?? 9));
+    box.querySelector('.bnum').textContent = l.length === b.list.length ? T('Neueste zuerst. Seltenheit = Anteil der Spieler, die das Badge haben.', 'Newest first. Rarity = share of players who have the badge.') : T(`${fmtNum(l.length)} von ${fmtNum(b.list.length)}`, `${fmtNum(l.length)} of ${fmtNum(b.list.length)}`);
+    grid.innerHTML = l.length ? l.map((x) => `<div class="badge${x.rare != null && x.rare < 0.01 ? ' rare' : ''}">
       ${x.icon ? `<img src="${esc(x.icon)}" alt="" loading="lazy">` : '<span class="ph"></span>'}
-      <div><b>${esc(x.name)}</b>${x.gameName ? `<small>${esc(x.gameName)}</small>` : ''}</div></div>`).join('')}</div>` : `<div class="none">${T('Noch keine Badges.', 'No badges yet.')}</div>`}
-  </details>`;
+      <div><b>${esc(x.name)}</b><small>${[x.gameName && esc(x.gameName), x.t && fmtDate(x.t)].filter(Boolean).join(' · ')}</small>
+      ${x.rare != null ? `<small class="brare" data-tip="${T('So viele Spieler haben dieses Badge', 'This many players have this badge')}">${x.rare < 0.01 ? '💎 ' : ''}${rareTxt(x.rare)}</small>` : ''}</div></div>`).join('')
+      : `<div class="none">${T('Nichts gefunden.', 'Nothing found.')}</div>`;
+    grid.scrollTop = view.badgeScroll || 0;
+  };
+  draw();
+  grid.addEventListener('scroll', () => (view.badgeScroll = grid.scrollTop));
+  const redraw = () => { view.badgeScroll = 0; draw(); };
+  box.querySelector('.bsearch').addEventListener('input', (e) => { view.badgeQ = e.target.value; redraw(); });
+  box.querySelector('.bgame').addEventListener('change', (e) => { view.badgeGame = e.target.value; redraw(); });
+  box.querySelectorAll('[data-bsort]').forEach((x) => x.addEventListener('click', () => {
+    view.badgeSort = x.dataset.bsort;
+    box.querySelectorAll('[data-bsort]').forEach((y) => y.classList.toggle('active', y === x));
+    redraw();
+  }));
+  box.querySelector('.ball')?.addEventListener('click', () => showBadges(fold, id, true));
 }
 
 // ---------- Inventar ----------

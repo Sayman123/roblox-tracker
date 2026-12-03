@@ -38,6 +38,8 @@ const T = (de, en) => (state.settings?.lang === 'en' ? en : de);
 const LOC = () => T('de-DE', 'en-GB');
 
 function prepare() {
+  // badge counts for the ranking: start from the events once
+  if (state.badges && !Object.values(state.badges).some((b) => b.log)) for (const e of state.events || []) if (e.kind === 'badge' && state.badges[e.userId]) (state.badges[e.userId].log ??= []).push({ t: e.t, n: e.n || 1 });
   state.users ??= {};
   state.sessions ??= [];
   state.changes ??= [];
@@ -239,6 +241,7 @@ async function checkBadges() {
     const r = L.newBadges(b.seen, ids);
     b.seen = r.seen;
     b.at = now;
+    if (r.fresh.length) { (b.log ??= []).push({ t: now, n: r.fresh.length }); b.log = b.log.filter((x) => x.t > now - 35 * DAY); }
     const fresh = [];
     for (const id of r.fresh.slice(0, 5)) { // shortcut: max 5 named per round, the rest only counted
       const info = await R.getBadge(id).catch(() => null);
@@ -356,7 +359,7 @@ async function saveAvatarSnapshot(id) {
 function addEvent(e) {
   state.events ??= [];
   state.events.push({ t: Date.now(), ...e });
-  if (state.events.length > 200) state.events.splice(0, state.events.length - 200);
+  if (state.events.length > 1000) state.events.splice(0, state.events.length - 1000); // enough that rare kinds survive the event filter
 }
 
 // "first time today" filter: with onceDaily on (default) each person's online/game/offline is reported once per day
@@ -1095,7 +1098,8 @@ ipcMain.handle('graph', (_e, days) => {
 });
 
 // ---------- Home ----------
-ipcMain.handle('home', async () => {
+const EVENT_KINDS = { online: ['online', 'offline', 'game', 'together'], badge: ['badge'], update: ['update'], friends: ['friends', 'profile'], market: ['deal', 'item'] };
+ipcMain.handle('home', async (_e, filter) => {
   const now = Date.now(), today = startOfDay(now);
   const users = Object.values(state.users);
   const pub = (u) => ({ id: u.id, name: u.displayName, avatarUrl: u.avatarUrl, fav: !!u.fav });
@@ -1113,7 +1117,7 @@ ipcMain.handle('home', async () => {
     top: L.timeByGame(state.sessions, me, today, now)[0] || null,
     records: L.records(state.sessions, me, now, state.archive.longest[me]),
   } : null;
-  const events = (state.events || []).slice(-25).reverse()
+  const events = (state.events || []).filter((e) => !EVENT_KINDS[filter] || EVENT_KINDS[filter].includes(e.kind)).slice(-25).reverse()
     .map((e) => ({ ...e, name: state.users[e.userId]?.displayName, avatarUrl: state.users[e.userId]?.avatarUrl, names: e.ids ? e.ids.map((id) => state.users[id]?.displayName).filter(Boolean) : e.names }))
     .filter((e) => e.name || e.names?.length || ['update', 'deal', 'item'].includes(e.kind));
   // offline people who will probably come online within the next 3 hours
@@ -1131,7 +1135,8 @@ ipcMain.handle('home', async () => {
     .filter((x) => x.m)
     .sort((a, b) => a.m.daysAway - b.m.daysAway);
   const [onlineI, gamesI] = await Promise.all([withIcons(online), withIcons(liveGames)]);
-  return { total: users.length, online: onlineI, liveGames: gamesI, mine, events, soon, missing };
+  const badgeTop = L.badgeRanking(state.badges, now - 7 * DAY).filter((x) => state.users[x.id]).slice(0, 5).map((x) => ({ ...pub(state.users[x.id]), n: x.n }));
+  return { total: users.length, online: onlineI, liveGames: gamesI, mine, events, soon, missing, badgeTop };
 });
 
 // ---------- Server browser ----------
@@ -1221,6 +1226,11 @@ ipcMain.handle('my-week', async (_e, offset) => {
 });
 
 ipcMain.handle('profile', (_e, id) => R.getProfile(Number(id)));
+ipcMain.handle('badges', async (_e, id, all) => {
+  if (!loggedIn()) return { list: [], error: 'login' };
+  try { return await R.getUserBadges(Number(id), all ? 200 : 5); } // shortcut: "all" = up to 20,000 badges
+  catch (e) { return { list: [], error: e.status === 403 ? 'private' : e.status === 401 ? 'login' : 'failed' }; }
+});
 ipcMain.handle('inventory', async (_e, id) => {
   id = Number(id);
   const inv = await R.getCollectibles(id);

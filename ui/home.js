@@ -31,7 +31,7 @@ async function renderHome(main, err) {
       <p>${T('Wenn du das Fenster schließt, läuft sie neben der Uhr in der Taskleiste weiter.', 'When you close the window, it keeps running next to the clock in the taskbar.')}</p></div>`;
     return;
   }
-  const h = await api.home();
+  const h = await api.home(view.evFilter);
   if (view.sel != null) return; // user navigated away meanwhile
   const inGame = h.online.filter((o) => o.type === 2).length;
   const today = new Date().toLocaleDateString(LOC(), { weekday: 'long', day: 'numeric', month: 'long' });
@@ -94,16 +94,34 @@ async function renderHome(main, err) {
         </button>`).join('')}</div>
     </div>` : ''}
 
+    ${h.badgeTop?.length ? `<div class="card">
+      <h2>${T('Badge-Rangliste', 'Badge ranking')}</h2>
+      <div class="hint">${T('Wer in den letzten 7 Tagen die meisten neuen Badges geholt hat.', 'Who earned the most new badges in the last 7 days.')}</div>
+      <div class="soon">${h.badgeTop.map((x, i) => `
+        <button class="srow2" data-person="${x.id}">
+          ${x.avatarUrl ? `<img src="${esc(x.avatarUrl)}" alt="">` : '<span class="ph"></span>'}
+          <span class="n">${['🥇', '🥈', '🥉'][i] || ''} ${esc(x.name)}</span>
+          <span class="when"></span>
+          <span class="pc">${x.n} Badge${x.n === 1 ? '' : 's'}</span>
+        </button>`).join('')}</div>
+    </div>` : ''}
+
     <div class="card">
       <h2>${T('Letzte Ereignisse', 'Latest events')}</h2>
+      <div class="seg evf">${[['', T('Alle', 'All')], ['online', 'Online'], ['badge', 'Badges'], ['update', T('Spiel-Updates', 'Game updates')], ['friends', T('Freunde & Profil', 'Friends & profile')], ['market', T('Markt', 'Market')]]
+        .map(([k, t]) => `<button data-evf="${k}" class="${(view.evFilter || '') === k ? 'active' : ''}">${t}</button>`).join('')}</div>
       ${h.events.length ? `<div class="events">${h.events.map((e) => `
         <div class="ev">
           <span class="evt">${whenText(e.t)}</span>
           ${e.avatarUrl ? `<img src="${esc(e.avatarUrl)}" alt="">` : '<span class="ph"></span>'}
           <span>${e.kind === 'update' ? `🆕 <b>${esc(e.gameName)}</b>` : e.kind === 'deal' ? `🏷️ <b>${esc(e.gameName)}</b>` : e.kind === 'item' ? `💎 <b>${esc(e.gameName)}</b>:` : e.kind === 'together' ? esc(e.names.join(T(' und ', ' and '))) : `<button class="linkish" data-person="${e.userId}">${esc(e.name)}</button>`} ${eventText(e)}</span>
-        </div>`).join('')}</div>` : `<div class="none">${T('Noch keine Ereignisse. Sie erscheinen, sobald jemand online kommt oder das Spiel wechselt.', 'No events yet. They show up as soon as someone comes online or switches games.')}</div>`}
+        </div>`).join('')}</div>` : view.evFilter ? `<div class="none">${T('Keine passenden Ereignisse.', 'No matching events.')}</div>` : `<div class="none">${T('Noch keine Ereignisse. Sie erscheinen, sobald jemand online kommt oder das Spiel wechselt.', 'No events yet. They show up as soon as someone comes online or switches games.')}</div>`}
     </div>`;
 
+  main.querySelectorAll('[data-evf]').forEach((b) => b.addEventListener('click', async () => {
+    view.evFilter = b.dataset.evf || null;
+    const y = main.scrollTop; await renderHome(main, err); main.scrollTop = y;
+  }));
   main.querySelectorAll('[data-findsrv]').forEach((b) => b.addEventListener('click', () => {
     view.serverGame = { placeId: Number(b.dataset.findsrv), name: b.dataset.name, icon: b.dataset.icon || null };
     select('servers');

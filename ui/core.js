@@ -13,7 +13,7 @@ const COLOR = ['var(--s0)', 'var(--s1)', 'var(--s2)', 'var(--s3)'];
 
 let data = { users: [], settings: {} };
 let view = { sel: null, tab: 'stats', days: 7 };
-const cache = { profile: {}, inventory: {}, game: {}, mutual: {} }; // id -> {p: promise, v: value once loaded}
+const cache = { profile: {}, inventory: {}, game: {}, mutual: {}, badges: {} }; // id -> {p: promise, v: value once loaded}
 // one request per person at a time, even if the minute refresh re-renders meanwhile
 const load = (kind, id, fn, fallback) => (cache[kind][id] ??= { p: fn(id).catch(() => fallback).then((v) => (cache[kind][id].v = v)) });
 let search = '';
