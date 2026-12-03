@@ -524,6 +524,7 @@ body.widget { display: block; overflow: hidden auto; }
 .badge > div { min-width: 0; }
 .badge b, .badge small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .badge small { color: var(--muted); }
+.fold .badges { max-height: 440px; overflow-y: auto; }
 .tile .v small.up { color: var(--s2); font-size: 14px; }
 .tile .v small.down { color: #e5484d; font-size: 14px; }
 .card h3 { font-size: 14px; margin: 10px 0 4px; color: var(--text-2); font-weight: 600; }

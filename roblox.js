@@ -209,6 +209,7 @@ async function getProfile(id) {
     req(`https://games.roblox.com/v2/users/${id}/games?accessFilter=Public&limit=50&sortOrder=Desc`),
     getThumbs([id], 'avatar', '420x420'),
   ]);
+  const badges = await allBadges(id).catch((e) => ({ list: [], error: e.status === 403 ? 'private' : e.status === 401 ? 'login' : 'failed' }));
   return {
     user: val(user),
     friends: val(friends)?.count ?? null,
@@ -217,7 +218,16 @@ async function getProfile(id) {
     groups: (val(groups)?.data || []).map((g) => ({ id: g.group.id, name: g.group.name, members: g.group.memberCount, role: g.role.name })),
     games: (val(games)?.data || []).map((g) => ({ name: g.name, visits: g.placeVisits, placeId: g.rootPlace?.id })),
     bodyUrl: val(body)?.[id] || null,
+    badges,
   };
+}
+
+const BADGE_PAGES = 5; // shortcut: newest 500 badges, more pages if people collect thousands
+/** All badges of a person, newest first, with icon (needs login). */
+async function allBadges(id) {
+  const raw = await pages(`https://badges.roblox.com/v1/users/${id}/badges?limit=100&sortOrder=Desc`, BADGE_PAGES);
+  const icons = raw.length ? await getBadgeIcons(raw.map((b) => b.id)).catch(() => ({})) : {};
+  return { list: raw.map((b) => ({ id: b.id, name: b.displayName || b.name, gameName: b.awardingUniverse?.name || null, icon: icons[b.id] || null })), more: raw.length >= BADGE_PAGES * 100 };
 }
 
 async function pages(url, max = 20) { // shortcut: max 20 pages of 100, enough for almost every account

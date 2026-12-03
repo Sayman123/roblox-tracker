@@ -39,7 +39,7 @@ async function renderTab(u) {
     if (!('v' in c)) body.innerHTML = `<div class="loading">${T('Lade Profil…', 'Loading profile…')}</div>`;
     const p = await c.p;
     if (still()) body.innerHTML = profileHtml(p);
-    body.querySelector('.fold')?.addEventListener('toggle', (e) => (view.groupsOpen = e.target.open));
+    body.querySelectorAll('.fold').forEach((f) => f.addEventListener('toggle', () => (view[f.dataset.fold === 'badges' ? 'badgesOpen' : 'groupsOpen'] = f.open)));
     const col = body.querySelector('.profile > div:last-child');
     if (col && still()) {
       const box = document.createElement('div');
@@ -204,11 +204,24 @@ function profileHtml(p) {
       <details class="card fold" ${view.groupsOpen ? 'open' : ''}><summary><h2>${T('Gruppen', 'Groups')} (${p.groups.length})</h2></summary>
         ${p.groups.length ? `<div class="rows">${p.groups.map((g) => `<button class="row" data-open="group" data-oid="${g.id}"><span>${esc(g.name)}</span><span class="r">${esc(g.role)} · ${fmtNum(g.members)} ${T('Mitglieder', 'members')}</span></button>`).join('')}</div>` : `<div class="none">${T('In keiner Gruppe.', 'Not in any group.')}</div>`}
       </details>
+      ${allBadgesHtml(p.badges)}
       <div class="card"><h2>${T('Selbst erstellte Spiele', 'Own games')} (${p.games.length})</h2>
         ${p.games.length ? `<div class="rows">${p.games.map((g) => `<button class="row" ${g.placeId ? `data-open="game" data-oid="${g.placeId}"` : ''}><span>${esc(g.name)}</span><span class="r">${fmtNum(g.visits)} ${T('Besuche', 'visits')}</span></button>`).join('')}</div>` : `<div class="none">${T('Keine öffentlichen Spiele.', 'No public games.')}</div>`}
       </div>
     </div>
   </div>`;
+}
+
+function allBadgesHtml(b) {
+  if (!b) return '';
+  const n = b.list.length ? ` (${fmtNum(b.list.length)}${b.more ? '+' : ''})` : '';
+  const why = { login: T('Roblox zeigt Badges nur mit Login. Melde dich unter Einstellungen bei Roblox an.', 'Roblox only shows badges with a login. Log in to Roblox in Settings.'),
+    private: T('Die Badges sind privat.', 'The badges are private.'), failed: T('Badges konnten nicht geladen werden. Später nochmal versuchen.', "Couldn't load the badges. Try again later.") }[b.error];
+  return `<details class="card fold" data-fold="badges" ${view.badgesOpen ? 'open' : ''}><summary><h2>Badges${n}</h2></summary>
+    ${why ? `<div class="none">${why}</div>` : b.list.length ? `<div class="hint">${T('Neueste zuerst.', 'Newest first.')}</div><div class="badges">${b.list.map((x) => `<div class="badge">
+      ${x.icon ? `<img src="${esc(x.icon)}" alt="" loading="lazy">` : '<span class="ph"></span>'}
+      <div><b>${esc(x.name)}</b>${x.gameName ? `<small>${esc(x.gameName)}</small>` : ''}</div></div>`).join('')}</div>` : `<div class="none">${T('Noch keine Badges.', 'No badges yet.')}</div>`}
+  </details>`;
 }
 
 // ---------- Inventar ----------
