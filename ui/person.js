@@ -216,7 +216,7 @@ function allBadgesHtml(b) {
   if (!b) return '';
   const n = b.list.length ? ` (${fmtNum(b.list.length)}${b.more ? '+' : ''})` : '';
   const why = { login: T('Roblox zeigt Badges nur mit Login. Melde dich unter Einstellungen bei Roblox an.', 'Roblox only shows badges with a login. Log in to Roblox in Settings.'),
-    private: T('Die Badges sind privat.', 'The badges are private.'), failed: T('Badges konnten nicht geladen werden. Später nochmal versuchen.', "Couldn't load the badges. Try again later.") }[b.error];
+    private: T('Das Inventar ist privat, deshalb zeigt Roblox keine Badges. Die Person kann das in ihren Roblox-Einstellungen unter Privatsphäre ändern.', "The inventory is private, so Roblox shows no badges. The person can change that in their Roblox privacy settings."), failed: T('Badges konnten nicht geladen werden. Später nochmal versuchen.', "Couldn't load the badges. Try again later.") }[b.error];
   return `<details class="card fold" data-fold="badges" ${view.badgesOpen ? 'open' : ''}><summary><h2>Badges${n}</h2></summary>
     ${why ? `<div class="none">${why}</div>` : b.list.length ? `<div class="hint">${T('Neueste zuerst.', 'Newest first.')}</div><div class="badges">${b.list.map((x) => `<div class="badge">
       ${x.icon ? `<img src="${esc(x.icon)}" alt="" loading="lazy">` : '<span class="ph"></span>'}

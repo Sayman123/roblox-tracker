@@ -226,8 +226,23 @@ const BADGE_PAGES = 5; // shortcut: newest 500 badges, more pages if people coll
 /** All badges of a person, newest first, with icon (needs login). */
 async function allBadges(id) {
   const raw = await pages(`https://badges.roblox.com/v1/users/${id}/badges?limit=100&sortOrder=Desc`, BADGE_PAGES);
-  const icons = raw.length ? await getBadgeIcons(raw.map((b) => b.id)).catch(() => ({})) : {};
-  return { list: raw.map((b) => ({ id: b.id, name: b.displayName || b.name, gameName: b.awardingUniverse?.name || null, icon: icons[b.id] || null })), more: raw.length >= BADGE_PAGES * 100 };
+  if (!raw.length && (await req(`https://inventory.roblox.com/v1/users/${id}/can-view-inventory`).catch(() => ({}))).canView === false) {
+    return { list: [], error: 'private' }; // hidden inventory: Roblox answers with an empty list, not 403
+  }
+  const placeIds = [...new Set(raw.filter((b) => b.awarder?.type === 'Place').map((b) => b.awarder.id))];
+  const [icons, games] = await Promise.all([
+    raw.length ? getBadgeIcons(raw.map((b) => b.id)).catch(() => ({})) : {},
+    placeNames(placeIds).catch(() => ({})),
+  ]);
+  return { list: raw.map((b) => ({ id: b.id, name: b.displayName || b.name, gameName: games[b.awarder?.id] || null, icon: icons[b.id] || null })), more: raw.length >= BADGE_PAGES * 100 };
+}
+/** placeId -> game name (the list of a person's badges only names the place). */
+async function placeNames(placeIds) {
+  const out = {};
+  for (const c of chunks(placeIds, 50)) {
+    for (const p of await req(`https://games.roblox.com/v1/games/multiget-place-details?placeIds=${c.join('&placeIds=')}`)) out[p.placeId] = p.name;
+  }
+  return out;
 }
 
 async function pages(url, max = 20) { // shortcut: max 20 pages of 100, enough for almost every account
