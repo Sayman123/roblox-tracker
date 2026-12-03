@@ -536,3 +536,5 @@ body.widget { display: block; overflow: hidden auto; }
 .tile .v small.up { color: var(--s2); font-size: 14px; }
 .tile .v small.down { color: #e5484d; font-size: 14px; }
 .card h3 { font-size: 14px; margin: 10px 0 4px; color: var(--text-2); font-weight: 600; }
+.pgame { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; max-width: 100%; margin-bottom: 8px; }
+.ptxt { color: var(--text-2); margin-bottom: 6px; }

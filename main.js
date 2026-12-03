@@ -38,6 +38,8 @@ const T = (de, en) => (state.settings?.lang === 'en' ? en : de);
 const LOC = () => T('de-DE', 'en-GB');
 
 function prepare() {
+  // games each person has ever played (for "plays X for the first time"), seeded once from the history
+  if (!state.played) { state.played = {}; for (const s of state.sessions || []) if (s.type === 2 && s.universeId) (state.played[s.userId] ??= {})[s.universeId] = 1; }
   // badge counts for the ranking: start from the events once
   if (state.badges && !Object.values(state.badges).some((b) => b.log)) for (const e of state.events || []) if (e.kind === 'badge' && state.badges[e.userId]) (state.badges[e.userId].log ??= []).push({ t: e.t, n: e.n || 1 });
   state.users ??= {};
@@ -174,12 +176,20 @@ async function poll() {
     }
     outageHolds = 0;
     const events = L.applyPresence(state, pres, state.gameNames, Date.now());
+    for (const e of events) {
+      const u = state.users[e.userId], l = u?.live;
+      if (e.kind === 'offline' || l?.type !== 2 || !l.universeId) continue;
+      const p = (state.played[e.userId] ??= {});
+      if (p[l.universeId]) continue;
+      p[l.universeId] = 1;
+      if (!firstPoll && Date.now() - (u.added || 0) > 7 * DAY) e.newGame = true; // people added this week: everything would look new
+    }
     const groups = L.togetherGroups(state.users);
     if (!firstPoll) {
       if (Date.now() > quietUntil) events.forEach(notify);
       const together = L.newTogether(groups, togetherKeys);
       if (state.settings.together !== false && Date.now() > quietUntil) together.forEach(notifyTogether);
-      for (const e of events) addEvent({ kind: e.kind, userId: e.userId, type: e.type, gameName: e.gameName });
+      for (const e of events) addEvent({ kind: e.kind, userId: e.userId, type: e.type, gameName: e.gameName, ...(e.newGame && { newGame: true }) });
       for (const g of together) addEvent({ kind: 'together', ids: g.ids, gameName: g.gameName });
     }
     togetherKeys = groups.map((g) => g.key);
@@ -209,6 +219,9 @@ async function checkGameUpdates() {
   if (!ids.size) return;
   let games;
   try { games = await R.getGamesBasic([...ids]); } catch (e) { log('warn', 'game update check failed', e); return; }
+  state.players ??= {};
+  for (const g of games) if (g.playing != null) state.players[g.universeId] = L.addPlayerPoint(state.players[g.universeId] || [], now, g.playing);
+  for (const k of Object.keys(state.players)) if (!(state.players[k].at(-1)?.[0] > now - 8 * DAY)) delete state.players[k];
   state.gameUpdated ??= {};
   state.gameUpdateShown ??= {};
   for (const g of L.detectGameUpdates(state.gameUpdated, games, state.gameUpdateShown, now)) {
@@ -374,6 +387,12 @@ function notify(ev) {
   const n = u.notify || {};
   const name = u.displayName || u.name;
   const gameKey = ev.gameName && `${u.id}:game:${ev.gameName}`;
+  if (ev.newGame && state.settings.newGames !== false && n.game !== false) {
+    if (ev.kind === 'online') firstTime(`${u.id}:online`);
+    firstTime(gameKey);
+    toast(T(`🆕 ${name} spielt zum ersten Mal`, `🆕 ${name} is playing for the first time`), ev.gameName, u.id);
+    return;
+  }
   if (ev.kind === 'online') {
     const newOnline = firstTime(`${u.id}:online`);
     const newGame = ev.type === 2 && gameKey ? firstTime(gameKey) : false;
@@ -741,7 +760,7 @@ ipcMain.handle('set-settings', (_e, s) => {
   if ('lang' in s) { state.settings.lang = s.lang === 'en' ? 'en' : 'de'; if (tray) trayMenu(); }
   if ('together' in s) state.settings.together = !!s.together;
   if ('recap' in s) state.settings.recap = !!s.recap;
-  for (const k of ['winNotify', 'discordNotify', 'onceDaily', 'gameUpdates', 'itemAlerts', 'badges']) if (k in s) state.settings[k] = !!s[k];
+  for (const k of ['winNotify', 'discordNotify', 'onceDaily', 'gameUpdates', 'itemAlerts', 'badges', 'newGames']) if (k in s) state.settings[k] = !!s[k];
   if ('winNotify' in s && tray) trayMenu();
   if ('autostart' in s) state.settings.autostart = !!s.autostart;
   applyAutostart();
@@ -1175,7 +1194,10 @@ ipcMain.handle('games', async (_e, days) => {
   for (const u of users) if (u.live?.type === 2) (live[u.live.universeId || u.live.gameName] ??= { game: u.live.gameName, universeId: u.live.universeId, placeId: u.live.placeId, people: [] }).people.push({ id: u.id, name: u.displayName, avatarUrl: u.avatarUrl, gameId: u.live.gameId, joinPlaceId: u.live.joinPlaceId });
   const liveList = Object.values(live).sort((a, b) => b.people.length - a.people.length);
   const overview = L.gamesOverview(state.sessions, users, from, now).slice(0, 25);
-  const all = (await withIcons([...liveList, ...overview])).map((g) => ({ ...g, updatedAt: state.gameUpdated?.[g.universeId] || null }));
+  const all = (await withIcons([...liveList, ...overview])).map((g) => {
+    const pl = state.players?.[g.universeId] || [];
+    return { ...g, updatedAt: state.gameUpdated?.[g.universeId] || null, pcount: pl.length >= 2 ? pl : null, busy: L.busyHours(pl) };
+  });
   return { live: all.slice(0, liveList.length), overview: all.slice(liveList.length) };
 });
 ipcMain.handle('install-update', () => installUpdate());

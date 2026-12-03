@@ -52,8 +52,24 @@ async function renderGames(main, err) {
         <div class="barwrap" data-tip="${esc(`${e.game}: ${fmtDur(e.ms)} — ${e.players.map((p) => `${p.name} ${fmtDur(p.ms)}`).join(', ')}`)}"><div class="bar" style="width:${(e.ms / max) * 100}%"></div></div>
         <div class="val">${fmtDur(e.ms)}</div>
         <div>${trend(e)}</div>`).join('')}</div>` : `<div class="none">${T('Noch keine Spielzeit gemessen.', 'No playtime measured yet.')}</div>`}
-    </div>`;
+    </div>
+    ${playersHtml([...g.live, ...g.overview])}`;
   main.querySelectorAll('[data-gdays]').forEach((b) => b.addEventListener('click', () => { view.gameDays = Number(b.dataset.gdays); renderGames(main, err); }));
+  main.querySelector('.pgame')?.addEventListener('change', (e) => { view.pgame = Number(e.target.value); const y = main.scrollTop; renderGames(main, err).then(() => (main.scrollTop = y)); });
+}
+
+// player count curve of one game (the app notes the count every 15 minutes, one point per hour)
+function playersHtml(games) {
+  const withData = games.filter((x, i, a) => x.pcount && a.findIndex((y) => y.universeId === x.universeId) === i);
+  const head = `<h2>${T('Spielerzahlen', 'Player counts')}</h2><div class="hint">${T('Wie viele Leute weltweit online sind, die letzten 8 Tage. Die App schaut alle 15 Minuten nach, solange sie läuft.', 'How many people play worldwide, the last 8 days. The app checks every 15 minutes while it runs.')}</div>`;
+  if (!withData.length) return `<div class="card">${head}<div class="none">${T('Noch keine Werte. Die erste Linie erscheint nach etwa einer Stunde.', 'No values yet. The first line appears after about an hour.')}</div></div>`;
+  const x = withData.find((y) => y.universeId === view.pgame) || withData[0];
+  const b = x.busy;
+  return `<div class="card">${head}
+    <select class="pgame">${withData.map((y) => `<option value="${y.universeId}" ${y === x ? 'selected' : ''}>${esc(y.game)}</option>`).join('')}</select>
+    <div class="ptxt">${T('Gerade', 'Now')}: <b>${fmtNum(x.pcount.at(-1)[1])}</b> ${T('Spieler', 'players')}${b ? ` · ${T('am vollsten meist um', 'usually fullest at')} <b>${hourTxt(b.peak)}</b> (Ø ${fmtNum(Math.round(b.avg[b.peak]))}) · ${T('am leersten um', 'emptiest at')} <b>${hourTxt(b.low)}</b> (Ø ${fmtNum(Math.round(b.avg[b.low]))})` : ` · ${T('Nach einem Tag steht hier, wann am meisten los ist.', 'After one day, this shows when it is busiest.')}`}</div>
+    ${lineChart(x.pcount.map(([t, v]) => ({ t, v })), { label: T('Spieler', 'Players'), unit: T('Spieler', 'players') })}
+  </div>`;
 }
 
 // ---------- Meine Woche ----------

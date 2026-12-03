@@ -433,6 +433,22 @@ function detectGameUpdates(known, games, reported = {}, now = Date.now()) {
   return out;
 }
 
+/** Player count of a game, one point per hour, last 8 days. list: [[hourStart, players]] (changed in place). */
+function addPlayerPoint(list, t, n) {
+  const h = Math.floor(t / 3600e3) * 3600e3;
+  if (list.length && list.at(-1)[0] === h) list.at(-1)[1] = n; else list.push([h, n]);
+  while (list.length && list[0][0] < h - 8 * 864e5) list.shift();
+  return list;
+}
+/** Average players per local hour of day -> { peak, low, avg[24] }; null until every hour was seen once. */
+function busyHours(list) {
+  const sum = Array(24).fill(0), cnt = Array(24).fill(0);
+  for (const [t, n] of list) { const h = new Date(t).getHours(); sum[h] += n; cnt[h]++; }
+  if (cnt.includes(0)) return null;
+  const avg = sum.map((s, i) => s / cnt[i]);
+  return { peak: avg.indexOf(Math.max(...avg)), low: avg.indexOf(Math.min(...avg)), avg };
+}
+
 /** Most new badges since `from` -> [{ id, n }], most first (people with 0 left out). */
 function badgeRanking(badges, from) {
   return Object.entries(badges || {}).map(([id, b]) => ({ id: Number(id), n: (b.log || []).filter((x) => x.t >= from).reduce((a, x) => a + x.n, 0) }))
@@ -610,4 +626,4 @@ function releaseNotes(body, lang) {
   return ((lang === 'en' && en ? en[1] : de) || '').trim().slice(0, 1200);
 }
 
-module.exports = { badgeRanking, releaseNotes, newBadges, addCount, friendDiff, weekHeatmap, massDrop, toCsv, applyPresence, timeByGame, totals, daySegments, hourProfile, diffProfile, togetherGroups, newTogether, addValuePoint, parseNames, avatarSignature, rateServers, weekStart, addDays, weekDays, records, weeklyRecap, firstToday, recapDue, predictOnline, activityTrend, missingPerson, detectGameUpdates, pairTogether, parseRolimons, dayKey, priceChange, findDrops, findDeals, watchAlerts, ownItemAlerts, isNewer, gamesOverview, weekTotals, lastSeen, longestStretches, togetherTime, addTogether, mergeTogether, compactSessions, WEBHOOK_RE, MIN };
+module.exports = { addPlayerPoint, busyHours, badgeRanking, releaseNotes, newBadges, addCount, friendDiff, weekHeatmap, massDrop, toCsv, applyPresence, timeByGame, totals, daySegments, hourProfile, diffProfile, togetherGroups, newTogether, addValuePoint, parseNames, avatarSignature, rateServers, weekStart, addDays, weekDays, records, weeklyRecap, firstToday, recapDue, predictOnline, activityTrend, missingPerson, detectGameUpdates, pairTogether, parseRolimons, dayKey, priceChange, findDrops, findDeals, watchAlerts, ownItemAlerts, isNewer, gamesOverview, weekTotals, lastSeen, longestStretches, togetherTime, addTogether, mergeTogether, compactSessions, WEBHOOK_RE, MIN };

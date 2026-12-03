@@ -316,6 +316,22 @@ test('same game under two language names counts once', () => {
   assert.strictEqual(o.length, 1); assert.strictEqual(o[0].ms, 2000);
 });
 
+test('addPlayerPoint keeps one point per hour and 8 days', () => {
+  const H = 3600e3, l = [];
+  L.addPlayerPoint(l, 10 * H + 60e3, 5); L.addPlayerPoint(l, 10 * H + 900e3, 7); L.addPlayerPoint(l, 11 * H, 9);
+  assert.deepStrictEqual(l, [[10 * H, 7], [11 * H, 9]]);
+  L.addPlayerPoint(l, 11 * H + 8 * 864e5, 1);
+  assert.deepStrictEqual(l, [[11 * H, 9], [11 * H + 8 * 864e5, 1]]);
+});
+
+test('busyHours finds the fullest and emptiest hour', () => {
+  const day = new Date(2026, 11, 1).getTime(), l = [];
+  for (let h = 0; h < 24; h++) l.push([day + h * 3600e3, h === 19 ? 900 : h === 5 ? 10 : 100]);
+  const b = L.busyHours(l);
+  assert.strictEqual(b.peak, 19); assert.strictEqual(b.low, 5);
+  assert.strictEqual(L.busyHours(l.slice(0, 20)), null);
+});
+
 test('badgeRanking counts only the time window', () => {
   const b = { 1: { log: [{ t: 10, n: 2 }, { t: 50, n: 3 }] }, 2: { log: [{ t: 60, n: 4 }] }, 3: { log: [{ t: 5, n: 9 }] }, 4: {} };
   assert.deepStrictEqual(L.badgeRanking(b, 20), [{ id: 2, n: 4 }, { id: 1, n: 3 }]);
