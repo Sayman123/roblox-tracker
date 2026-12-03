@@ -208,7 +208,8 @@ async function checkGameUpdates() {
   let games;
   try { games = await R.getGamesBasic([...ids]); } catch (e) { log('warn', 'game update check failed', e); return; }
   state.gameUpdated ??= {};
-  for (const g of L.detectGameUpdates(state.gameUpdated, games)) {
+  state.gameUpdateShown ??= {};
+  for (const g of L.detectGameUpdates(state.gameUpdated, games, state.gameUpdateShown, now)) {
     const inIt = Object.values(state.users).filter((u) => u.live?.universeId === g.universeId).length;
     addEvent({ kind: 'update', universeId: g.universeId, gameName: g.name, n: inIt });
     log('info', 'game update', g.name);
@@ -1102,7 +1103,7 @@ ipcMain.handle('home', async () => {
     .map((u) => ({ ...pub(u), type: u.live.type, gameName: u.live.gameName, universeId: u.live.universeId, placeId: u.live.placeId, since: u.live.since }))
     .sort((a, b) => (b.type === 2) - (a.type === 2) || (b.fav - a.fav) || a.since - b.since);
   const games = {};
-  for (const o of online) if (o.type === 2) (games[o.gameName] ??= { game: o.gameName, universeId: o.universeId, placeId: o.placeId, people: [] }).people.push(o);
+  for (const o of online) if (o.type === 2) (games[o.universeId || o.gameName] ??= { game: o.gameName, universeId: o.universeId, placeId: o.placeId, people: [] }).people.push(o);
   const liveGames = Object.values(games).sort((a, b) => b.people.length - a.people.length).slice(0, 6);
   const me = meId();
   const mine = me && state.users[me] ? {
@@ -1166,7 +1167,7 @@ ipcMain.handle('games', async (_e, days) => {
   const now = Date.now(), from = now - (Number(days) || 7) * DAY;
   const users = Object.values(state.users);
   const live = {};
-  for (const u of users) if (u.live?.type === 2) (live[u.live.gameName] ??= { game: u.live.gameName, universeId: u.live.universeId, placeId: u.live.placeId, people: [] }).people.push({ id: u.id, name: u.displayName, avatarUrl: u.avatarUrl, gameId: u.live.gameId, joinPlaceId: u.live.joinPlaceId });
+  for (const u of users) if (u.live?.type === 2) (live[u.live.universeId || u.live.gameName] ??= { game: u.live.gameName, universeId: u.live.universeId, placeId: u.live.placeId, people: [] }).people.push({ id: u.id, name: u.displayName, avatarUrl: u.avatarUrl, gameId: u.live.gameId, joinPlaceId: u.live.joinPlaceId });
   const liveList = Object.values(live).sort((a, b) => b.people.length - a.people.length);
   const overview = L.gamesOverview(state.sessions, users, from, now).slice(0, 25);
   const all = (await withIcons([...liveList, ...overview])).map((g) => ({ ...g, updatedAt: state.gameUpdated?.[g.universeId] || null }));
@@ -1272,14 +1273,13 @@ app.whenReady().then(() => {
   createWindow(process.argv.includes('--hidden'));
   createTray();
   applyAutostart();
-  restoreLogin().then(poll);
+  restoreLogin().then(() => { poll(); checkProfiles(); }); // after the login: else the first round runs without it (badge 401, other-language game names)
   checkUpdate();
   noticeIfUpdated();
   if (dailyBackup()) compact(); // compact only when today's backup exists
   setInterval(() => { checkUpdate(); if (dailyBackup()) compact(); rolimons().catch(() => {}); checkMyItems(); }, 60 * 60 * 1000); // daily price snapshot even without opening the market
   setTimeout(checkMyItems, 30 * 1000);
   rolimons().catch(() => {});
-  checkProfiles();
   setInterval(poll, POLL_MS);
   setInterval(checkProfiles, PROFILE_MS);
 });

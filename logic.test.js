@@ -309,6 +309,21 @@ test('missingPerson: daily player gone 4 days, occasional player not flagged', (
   assert.strictEqual(L.missingPerson(daily, 7, at(27, 12), at(1, 0)), null); // only 2 days away
 });
 
+test('same game under two language names counts once', () => {
+  const s = [{ userId: 1, type: 2, universeId: 9, gameName: 'Cold War', start: 0, end: 1000 }, { userId: 1, type: 2, universeId: 9, gameName: 'Kalter Krieg', start: 2000, end: 3000 }];
+  assert.deepStrictEqual(L.timeByGame(s, 1, 0, 5000), [{ game: 'Kalter Krieg', ms: 2000, universeId: 9 }]);
+  const o = L.gamesOverview(s, [{ id: 1, displayName: 'A' }], 0, 5000);
+  assert.strictEqual(o.length, 1); assert.strictEqual(o[0].ms, 2000);
+});
+
+test('detectGameUpdates: at most once a day per game', () => {
+  const known = {}, shown = {}, t0 = Date.parse('2026-12-01T12:00:00Z'), H = 3600e3;
+  L.detectGameUpdates(known, [{ universeId: 7, updated: '2026-12-01T10:00:00Z' }], shown, t0);
+  assert.strictEqual(L.detectGameUpdates(known, [{ universeId: 7, updated: '2026-12-01T11:50:00Z' }], shown, t0).length, 1);
+  assert.strictEqual(L.detectGameUpdates(known, [{ universeId: 7, updated: '2026-12-01T12:10:00Z' }], shown, t0 + H).length, 0);
+  assert.strictEqual(L.detectGameUpdates(known, [{ universeId: 7, updated: '2026-12-02T12:30:00Z' }], shown, t0 + 25 * H).length, 1);
+});
+
 test('detectGameUpdates: first sight is silent, newer time reports once', () => {
   const known = {};
   assert.deepStrictEqual(L.detectGameUpdates(known, [{ universeId: 5, name: 'Blox', updated: '2026-11-26T07:00:00Z' }]), []);

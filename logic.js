@@ -46,7 +46,7 @@ function timeByGame(sessions, userId, from, to) {
   for (const s of mine(sessions, userId)) {
     if (s.type !== 2) continue;
     const d = clip(s, from, to);
-    if (d > 0) { const e = (m[s.gameName] ??= { game: s.gameName, ms: 0, universeId: s.universeId || null }); e.ms += d; }
+    if (d > 0) { const e = (m[s.universeId || s.gameName] ??= { game: s.gameName, ms: 0, universeId: s.universeId || null }); e.ms += d; e.game = s.gameName; } // by id: Roblox names flip between languages
   }
   return Object.values(m).sort((a, b) => b.ms - a.ms);
 }
@@ -196,7 +196,8 @@ function gamesOverview(sessions, users, from, to) {
     if (s.type !== 2 || !(s.userId in names)) continue;
     const cur = clip(s, from, to), prev = clip(s, prevFrom, from);
     if (!cur && !prev) continue;
-    const e = (g[s.gameName] ??= { game: s.gameName, ms: 0, prevMs: 0, by: {} });
+    const e = (g[s.universeId || s.gameName] ??= { game: s.gameName, ms: 0, prevMs: 0, by: {} });
+    e.game = s.gameName; // newest name wins
     e.universeId ??= s.universeId || null;
     e.ms += cur;
     e.prevMs += prev;
@@ -255,7 +256,7 @@ function togetherTime(sessions, meId, from, to) {
         if (!ov) continue;
         const e = (out[o.userId] ??= { id: o.userId, ms: 0, games: {} });
         e.ms += ov;
-        const g = (e.games[o.gameName] ??= { game: o.gameName, universeId: o.universeId || null, ms: 0 });
+        const g = (e.games[o.universeId || o.gameName] ??= { game: o.gameName, universeId: o.universeId || null, ms: 0 });
         g.ms += ov;
       }
     }
@@ -420,13 +421,14 @@ function missingPerson(sessions, userId, now, since) {
  * New game updates: games whose "updated" time is newer than the one we knew. The first time a game is seen,
  * its time is only remembered (no alarm). Mutates `known` (universeId -> ISO time).
  */
-function detectGameUpdates(known, games) {
+// some games bump "updated" every hour or so (live config, auto-publish): report a game at most once a day
+function detectGameUpdates(known, games, reported = {}, now = Date.now()) {
   const out = [];
   for (const g of games) {
     if (!g.updated) continue;
     const before = known[g.universeId];
     known[g.universeId] = g.updated;
-    if (before && Date.parse(g.updated) > Date.parse(before)) out.push(g);
+    if (before && Date.parse(g.updated) > Date.parse(before) && now - (reported[g.universeId] || 0) >= 864e5) { reported[g.universeId] = now; out.push(g); }
   }
   return out;
 }
