@@ -470,7 +470,11 @@ function notifyTogether(g) {
   const names = g.ids.map((id) => state.users[id].displayName);
   const and = T(' und ', ' and ');
   const who = names.length > 2 ? names.slice(0, -1).join(', ') + and + names.at(-1) : names.join(and);
-  toast(T('Spielen zusammen', 'Playing together'), T(`${who} spielen gerade ${g.gameName}`, `${who} are playing ${g.gameName}`), g.ids[0]);
+  // server most of them are in (Roblox only tells us with the login); none known = no button
+  const servers = {};
+  for (const id of g.ids) { const l = state.users[id].live; if (l?.gameId) (servers[l.gameId] ??= { gameId: l.gameId, placeId: l.joinPlaceId || l.placeId || g.placeId, n: 0 }).n++; }
+  const join = Object.values(servers).sort((a, b) => b.n - a.n)[0] || null;
+  toast(T('Spielen zusammen', 'Playing together'), T(`${who} spielen gerade ${g.gameName}`, `${who} are playing ${g.gameName}`), g.ids[0], join);
 }
 
 const fmtDur = (ms) => { const m = Math.round(ms / 60000), mi = T('Min.', 'min'); return m < 60 ? `${m} ${mi}` : `${Math.floor(m / 60)} ${T('Std.', 'h')}${m % 60 ? ` ${m % 60} ${mi}` : ''}`; };
@@ -520,11 +524,12 @@ async function postWebhook(title, body, img, retry) {
   } catch (e) { log('warn', 'Discord webhook failed', e); return false; }
 }
 
-function toast(title, body, userId) {
+function toast(title, body, userId, join = null) {
   if (state.settings.discordNotify !== false) sendWebhook(title, body, state.users[userId]?.avatarUrl);
   if (state.settings.winNotify === false || !Notification.isSupported()) return;
-  const t = new Notification({ title, body, icon: icon(64), silent: false });
+  const t = new Notification({ title, body, icon: icon(64), silent: false, ...(join && { actions: [{ type: 'button', text: T('Beitreten', 'Join') }] }) });
   t.on('click', () => { show(); win.webContents.send('select', userId); });
+  if (join) t.on('action', () => { log('info', 'join from notification'); joinServer(join.placeId, join.gameId); });
   t.show();
 }
 
@@ -1364,12 +1369,13 @@ ipcMain.handle('avatar-history', (_e, id) => {
   }).filter(Boolean);
 });
 
-ipcMain.handle('join-server', (_e, placeId, gameId) => {
+function joinServer(placeId, gameId) {
   const p = Number(placeId);
   if (!Number.isInteger(p) || p <= 0 || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(gameId))) return false;
   shell.openExternal(`roblox://experiences/start?placeId=${p}&gameInstanceId=${gameId}`);
   return true;
-});
+}
+ipcMain.handle('join-server', (_e, placeId, gameId) => joinServer(placeId, gameId));
 
 ipcMain.handle('open-url', (_e, kind, id) => {
   const n = Number(id);
