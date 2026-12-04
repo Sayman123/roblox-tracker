@@ -422,14 +422,19 @@ function missingPerson(sessions, userId, now, since) {
  * its time is only remembered (no alarm). Mutates `known` (universeId -> ISO time).
  */
 // some games bump "updated" every hour or so (live config, auto-publish): report a game at most once a day
-function detectGameUpdates(known, games, reported = {}, now = Date.now()) {
+// games whose time moves 3+ times in a day are not really updating (auto-publish): never reported
+function detectGameUpdates(known, games, reported = {}, now = Date.now(), bumps = {}) {
   const out = [];
   for (const g of games) {
     if (!g.updated) continue;
     const before = known[g.universeId];
     known[g.universeId] = g.updated;
-    if (before && Date.parse(g.updated) > Date.parse(before) && now - (reported[g.universeId] || 0) >= 864e5) { reported[g.universeId] = now; out.push(g); }
+    if (!before || !(Date.parse(g.updated) > Date.parse(before))) continue;
+    const b = (bumps[g.universeId] = [...(bumps[g.universeId] || []).filter((t) => t > now - 864e5), now]);
+    if (b.length >= 3) continue;
+    if (now - (reported[g.universeId] || 0) >= 864e5) { reported[g.universeId] = now; out.push(g); }
   }
+  for (const id of Object.keys(bumps)) if (!bumps[id].some((t) => t > now - 864e5)) delete bumps[id];
   return out;
 }
 

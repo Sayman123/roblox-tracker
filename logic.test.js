@@ -337,6 +337,14 @@ test('badgeRanking counts only the time window', () => {
   assert.deepStrictEqual(L.badgeRanking(b, 20), [{ id: 2, n: 4 }, { id: 1, n: 3 }]);
 });
 
+test('detectGameUpdates: games that bump all the time are ignored', () => {
+  const known = {}, shown = {}, bumps = {}, H = 3600e3, t0 = Date.parse('2026-12-01T00:00:00Z');
+  L.detectGameUpdates(known, [{ universeId: 3, updated: new Date(t0).toISOString() }], shown, t0, bumps);
+  let n = 0;
+  for (let i = 1; i <= 60; i++) n += L.detectGameUpdates(known, [{ universeId: 3, updated: new Date(t0 + i * H).toISOString() }], shown, t0 + i * H, bumps).length;
+  assert.strictEqual(n, 1); // only the very first bump, then it counts as noisy
+});
+
 test('detectGameUpdates: at most once a day per game', () => {
   const known = {}, shown = {}, t0 = Date.parse('2026-12-01T12:00:00Z'), H = 3600e3;
   L.detectGameUpdates(known, [{ universeId: 7, updated: '2026-12-01T10:00:00Z' }], shown, t0);

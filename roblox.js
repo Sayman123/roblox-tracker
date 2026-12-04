@@ -15,11 +15,12 @@ async function stillValid() {
 }
 
 async function req(url, opt = {}, csrfRetry = false) {
-  const auth = !!cookie && isRoblox(url);
+  const { noAuth, ...fopt } = opt;
+  const auth = !!cookie && isRoblox(url) && !noAuth;
   const headers = { ...opt.headers };
   if (auth) headers.cookie = '.ROBLOSECURITY=' + cookie;
   if (opt.method === 'POST' && csrf) headers['x-csrf-token'] = csrf;
-  const r = await fetch(url, { signal: AbortSignal.timeout(15000), ...opt, headers });
+  const r = await fetch(url, { signal: AbortSignal.timeout(15000), ...fopt, headers });
   if (r.status === 403 && r.headers.get('x-csrf-token') && !csrfRetry) { csrf = r.headers.get('x-csrf-token'); return req(url, opt, true); }
   if (r.status === 401 && auth && !(await stillValid())) { cookie = null; onExpired(); return req(url, opt, csrfRetry); }
   if (!r.ok) { const e = new Error(`HTTP ${r.status}`); e.status = r.status; throw e; }
@@ -59,7 +60,7 @@ async function findUsers(list) {
 /** Game card: name, players right now, icon */
 async function getGameInfo(universeId) {
   const [g, icon] = await Promise.all([
-    req(`https://games.roblox.com/v1/games?universeIds=${universeId}`),
+    req(`https://games.roblox.com/v1/games?universeIds=${universeId}`, { noAuth: true }),
     req(`https://thumbnails.roblox.com/v1/games/icons?universeIds=${universeId}&size=150x150&format=Png`).catch(() => null),
   ]);
   const d = g.data[0];
@@ -102,7 +103,7 @@ async function searchGames(query) {
 async function getGamesBasic(universeIds) {
   const out = [];
   for (const c of chunks(universeIds, 50)) {
-    const r = await req(`https://games.roblox.com/v1/games?universeIds=${c.join(',')}`);
+    const r = await req(`https://games.roblox.com/v1/games?universeIds=${c.join(',')}`, { noAuth: true }); // no login: original names, not Roblox's machine translation
     out.push(...r.data.map((g) => ({ universeId: g.id, placeId: g.rootPlaceId, name: g.name, playing: g.playing, updated: g.updated })));
   }
   return out;
@@ -191,7 +192,7 @@ async function getAssetThumbs(ids) {
 async function getGameNames(universeIds) {
   const out = {};
   for (const c of chunks(universeIds, 50)) {
-    const r = await req(`https://games.roblox.com/v1/games?universeIds=${c.join(',')}`);
+    const r = await req(`https://games.roblox.com/v1/games?universeIds=${c.join(',')}`, { noAuth: true }); // no login: original names, not Roblox's machine translation
     for (const g of r.data) out[g.id] = g.name;
   }
   return out;

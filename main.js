@@ -224,7 +224,9 @@ async function checkGameUpdates() {
   for (const k of Object.keys(state.players)) if (!(state.players[k].at(-1)?.[0] > now - 8 * DAY)) delete state.players[k];
   state.gameUpdated ??= {};
   state.gameUpdateShown ??= {};
-  for (const g of L.detectGameUpdates(state.gameUpdated, games, state.gameUpdateShown, now)) {
+  state.gameBumps ??= {};
+  for (const g of games) if (g.name) state.gameNames[g.universeId] = g.name; // names change ("[UPD 2]"), keep them fresh
+  for (const g of L.detectGameUpdates(state.gameUpdated, games, state.gameUpdateShown, now, state.gameBumps)) {
     const inIt = Object.values(state.users).filter((u) => u.live?.universeId === g.universeId).length;
     addEvent({ kind: 'update', universeId: g.universeId, gameName: g.name, n: inIt });
     log('info', 'game update', g.name);
@@ -455,6 +457,7 @@ async function postWebhook(title, body, img, retry) {
       await sleep(wait * 1000);
       return postWebhook(title, body, img, false);
     }
+    if (r.status >= 500 && retry) { await sleep(5000); return postWebhook(title, body, img, false); } // Discord hiccup: one more try
     if (!r.ok) log('warn', 'Discord webhook answered', r.status);
     return r.ok;
   } catch (e) { log('warn', 'Discord webhook failed', e); return false; }
