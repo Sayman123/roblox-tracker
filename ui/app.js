@@ -16,6 +16,7 @@ async function renderMain() {
   if (view.sel === 'friends') return renderFriends(main, err);
   if (view.sel === 'week') return renderWeek(main, err);
   if (view.sel === 'games') return renderGames(main, err);
+  if (view.sel === 'game') return renderGamePage(main, err);
   if (view.sel === 'servers') return renderServers(main, err);
   if (view.sel === 'circle') return renderGraph(main, err);
   if (view.sel === 'market') return renderMarket(main, err);

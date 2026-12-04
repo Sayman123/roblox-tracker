@@ -15,6 +15,7 @@ function renderSettings(main, err) {
         ${opt('winNotify', st.winNotify !== false, T('Windows-Benachrichtigungen anzeigen', 'Show Windows notifications'), T('Hauptschalter für alle Pop-ups unten rechts. Auch per Rechtsklick auf das Symbol neben der Uhr.', 'Main switch for all pop-ups in the bottom right. Also via right-click on the icon next to the clock.'))}
         ${opt('onceDaily', st.onceDaily !== false, T('Nur beim ersten Mal am Tag melden', 'Only alert the first time each day'), T('Pro Person einmal „ist online“, pro Spiel einmal „spielt jetzt“. Wechselt jemand in ein anderes Spiel, kommt eine Meldung.', 'Once "is online" per person, once "is now playing" per game. When someone switches to another game, you get an alert.'))}
         ${opt('together', st.together !== false, T('Melden, wenn mehrere zusammen spielen', 'Alert when several people play together'))}
+        ${opt('comeback', st.comeback !== false, T('Melden, wenn jemand nach längerer Pause wieder da ist', 'Alert when someone is back after a long break'), T('„👋 … ist nach 9 Tagen wieder da“, ab 5 Tagen Pause. Zählt nur Tage, an denen die App lief.', '"👋 … is back after 9 days", from a 5-day break. Only counts days the app was running.'))}
         ${opt('newGames', st.newGames !== false, T('Melden, wenn jemand ein Spiel zum ersten Mal spielt', 'Alert when someone plays a game for the first time'), T('Statt „spielt jetzt“ kommt dann „🆕 spielt zum ersten Mal“. Zählt ab einer Woche nach dem Hinzufügen der Person.', 'Instead of "is now playing" you get "🆕 is playing for the first time". Starts one week after the person was added.'))}
         ${opt('gameUpdates', st.gameUpdates !== false, T('Spiel-Updates melden', 'Alert about game updates'), T('Wenn ein Spiel, das du oder deine Leute spielen, ein Update bekommt. Pro Spiel höchstens einmal am Tag.', 'When a game you or your people play gets an update. At most once a day per game.'))}
         ${opt('badges', st.badges !== false, T('Neue Badges melden', 'Alert about new badges'), T('Wenn jemand ein Badge in einem Spiel holt. Pro Person höchstens einmal am Tag. Braucht den Roblox-Login.', 'When someone earns a badge in a game. At most once a day per person. Needs the Roblox login.'))}
@@ -42,6 +43,11 @@ function renderSettings(main, err) {
       </div>
       <div id="bkList" class="rows"><div class="loading" style="padding:4px 0">${T('Lade…', 'Loading…')}</div></div>
       <div id="bkMsg" class="msg" role="status" style="padding-left:0"></div>
+    </div>
+    <div class="card">
+      <h2>${T('Speicher', 'Storage')}</h2>
+      <div class="hint">${T('Was die App auf deinem PC belegt. Einzelne Sitzungen älter als 60 Tage fasst sie automatisch zu Tagen zusammen, die Statistiken bleiben gleich. Avatar-Bilder: höchstens 60 pro Person.', 'What the app uses on your PC. Single sessions older than 60 days are merged into days automatically, the stats stay the same. Avatar pictures: at most 60 per person.')}</div>
+      <div id="stor" class="rows"><div class="loading" style="padding:4px 0">${T('Lade…', 'Loading…')}</div></div>
     </div>
     <div class="card">
       <h2>${T('Problem melden', 'Report a problem')}</h2>
@@ -124,6 +130,16 @@ function renderSettings(main, err) {
       : `<div class="none">${T('Noch kein Backup.', 'No backup yet.')}</div>`;
   };
   loadBackups();
+  api.storage().then((s) => {
+    const mb = (n) => (n >= 1e6 ? `${(n / 1e6).toLocaleString(LOC(), { maximumFractionDigits: 1 })} MB` : `${Math.ceil(n / 1e3)} KB`);
+    const row = (a, b) => `<div class="row"><span>${a}</span><span class="r">${b}</span></div>`;
+    const el = $('#stor'); if (!el) return;
+    el.innerHTML = row(T('Daten (Zeiten, Ereignisse, Einstellungen)', 'Data (times, events, settings)'), `${mb(s.data)} · ${fmtNum(s.sessions)} ${T('Sitzungen', 'sessions')}${s.compacted ? ` (${fmtNum(s.compacted)} ${T('zusammengefasst', 'merged')})` : ''}`)
+      + row(T('Avatar-Bilder', 'Avatar pictures'), `${mb(s.avatars.n)} · ${fmtNum(s.avatars.c)} ${T('Bilder', 'pictures')}`)
+      + row('Backups', `${mb(s.backups.n)} · ${fmtNum(s.backups.c)} ${T('Dateien', 'files')}`)
+      + row(T('Protokoll', 'Log'), mb(s.logs.n))
+      + row(T('Gesamt', 'Total'), `<b>${mb(s.data + s.avatars.n + s.backups.n + s.logs.n)}</b>${s.since ? ` · ${T('seit', 'since')} ${fmtDate(s.since)}` : ''}`);
+  });
   $('#bkNow').addEventListener('click', async () => { bkMsg((await api.backupNow()) ? T('Gesichert.', 'Backed up.') : T('Sichern hat nicht geklappt.', 'The backup failed.'), false); loadBackups(); });
   $('#bkOpen').addEventListener('click', () => api.openBackups());
   $('#bkList').addEventListener('click', async (e) => {

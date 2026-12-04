@@ -2,7 +2,8 @@
 function eventText(e) {
   const g = (name) => `<b>${esc(name)}</b>`;
   switch (e.kind) {
-    case 'online': return e.type === 2 && e.gameName ? (e.newGame ? T(`ist online und spielt 🆕 zum ersten Mal ${g(e.gameName)}`, `is online and playing ${g(e.gameName)} 🆕 for the first time`) : T(`ist online und spielt ${g(e.gameName)}`, `is online and playing ${g(e.gameName)}`)) : e.type === 3 ? T('ist in Roblox Studio', 'is in Roblox Studio') : T('ist online', 'is online');
+    case 'online': if (e.comeback) return T(`ist nach ${e.comeback} Tagen wieder da 👋`, `is back after ${e.comeback} days 👋`) + (e.type === 2 && e.gameName ? T(` und spielt ${g(e.gameName)}`, ` and playing ${g(e.gameName)}`) : '');
+      return e.type === 2 && e.gameName ? (e.newGame ? T(`ist online und spielt 🆕 zum ersten Mal ${g(e.gameName)}`, `is online and playing ${g(e.gameName)} 🆕 for the first time`) : T(`ist online und spielt ${g(e.gameName)}`, `is online and playing ${g(e.gameName)}`)) : e.type === 3 ? T('ist in Roblox Studio', 'is in Roblox Studio') : T('ist online', 'is online');
     case 'offline': return T('ist offline', 'is offline');
     case 'game': return e.newGame ? T(`spielt 🆕 zum ersten Mal ${g(e.gameName)}`, `is playing ${g(e.gameName)} 🆕 for the first time`) : T(`spielt jetzt ${g(e.gameName)}`, `is now playing ${g(e.gameName)}`);
     case 'together': return T(`spielen zusammen ${g(e.gameName)}`, `are playing ${g(e.gameName)} together`);
@@ -62,7 +63,7 @@ async function renderHome(main, err) {
         ${h.liveGames.length ? h.liveGames.map((g) => `
           <div class="hgame">
             ${gIcon(g.icon, 40)}
-            <div class="hgtxt"><div class="gn">${esc(g.game)}</div>
+            <div class="hgtxt"><div class="gn">${g.universeId ? `<button class="linkish" data-game="${g.universeId}">${esc(g.game)}</button>` : esc(g.game)}</div>
               <div class="stack">${g.people.slice(0, 6).map((p) => p.avatarUrl ? `<img src="${esc(p.avatarUrl)}" alt="${esc(p.name)}" data-tip="${esc(p.name)}">` : '').join('')}
                 <span>${pplTxt(g.people.length)}</span></div></div>
             ${g.placeId ? `<button class="btn" data-findsrv="${g.placeId}" data-name="${esc(g.game)}" data-icon="${esc(g.icon || '')}">${T('Server finden', 'Find server')}</button>` : ''}

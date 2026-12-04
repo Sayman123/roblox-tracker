@@ -375,6 +375,28 @@ test('pairTogether: overlap per pair in the same game, matches togetherTime', ()
   assert.strictEqual(p[0].game, 'Blox');
 });
 
+test('comebackDays needs 5+ days away while the app was running', () => {
+  const now = new Date(2026, 11, 20, 18).getTime(), last = new Date(2026, 11, 12, 20).getTime(), run = {};
+  assert.strictEqual(L.comebackDays(last, now, run), 0); // app was off: unknown
+  for (let d = 13; d < 20; d++) run[L.dayKey(new Date(2026, 11, d).getTime())] = 1;
+  assert.strictEqual(L.comebackDays(last, now, run), 8);
+  assert.strictEqual(L.comebackDays(new Date(2026, 11, 17).getTime(), now, run), 0);
+});
+
+test('gameStats: time per person and per hour of day', () => {
+  const d = new Date(2026, 11, 1, 18, 30).getTime(), H = 3600e3;
+  const s = [{ userId: 1, type: 2, universeId: 7, start: d, end: d + H }, { userId: 2, type: 2, universeId: 7, start: d, end: d + 2 * H }, { userId: 1, type: 2, universeId: 8, start: d, end: d + H }];
+  const g = L.gameStats(s, 7, 0, d + 10 * H);
+  assert.deepStrictEqual(g.people.map((p) => [p.id, p.ms / H]), [[2, 2], [1, 1]]);
+  assert.deepStrictEqual([g.hours[18], g.hours[19], g.hours[20]].map((x) => x / 60000), [60, 90, 30]);
+});
+
+test('dayTotals splits over midnight', () => {
+  const d = new Date(2026, 11, 1, 23, 0).getTime(), H = 3600e3;
+  const m = L.dayTotals([{ userId: 1, type: 1, start: d, end: d + 2 * H }, { userId: 2, type: 1, start: d, end: d + H }], 1, 0, d + 9 * H);
+  assert.deepStrictEqual(Object.values(m).map((x) => x / H), [1, 1]);
+});
+
 test('strongEdges keeps the top k per person', () => {
   const e = [{ a: 1, b: 2, ms: 9 }, { a: 1, b: 3, ms: 8 }, { a: 2, b: 3, ms: 7 }, { a: 1, b: 4, ms: 1 }];
   assert.deepStrictEqual(L.strongEdges(e, 1).map((x) => x.a + '-' + x.b), ['1-2', '1-3', '1-4']); // 1-4 kept: it is 4's strongest

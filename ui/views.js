@@ -14,6 +14,8 @@ function togetherHtml(list, when) {
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-person]');
   if (b) select(Number(b.dataset.person));
+  const g = e.target.closest('[data-game]');
+  if (g) { view.gameId = Number(g.dataset.game); view.gameBack = view.sel; select('game'); }
 });
 
 // ---------- Spiele ----------
@@ -36,7 +38,7 @@ async function renderGames(main, err) {
     <div class="card">
       <h2>${T('Gerade gespielt', 'Playing now')}</h2>
       ${g.live.length ? g.live.map((x) => `<div class="liveg">
-        <div class="lgname">${gIcon(x.icon, 44)}<span>${esc(x.game)}${updBadge(x.updatedAt)}</span></div>
+        <div class="lgname">${gIcon(x.icon, 44)}<span>${x.universeId ? `<button class="linkish" data-game="${x.universeId}">${esc(x.game)}</button>` : esc(x.game)}${updBadge(x.updatedAt)}</span></div>
         <div class="lgpeople">${x.people.map((p) => `<span class="chip">${p.avatarUrl ? `<img src="${esc(p.avatarUrl)}" alt="">` : ''}${esc(p.name)}
           ${p.gameId && p.joinPlaceId ? `<button class="mini" data-join="${p.joinPlaceId}" data-server="${esc(p.gameId)}" title="${T('In denselben Server', 'Into the same server')}">${T('beitreten', 'join')}</button>` : ''}</span>`).join('')}</div>
         ${x.placeId ? `<button class="btn" data-open="game" data-oid="${x.placeId}">${T('Spiel öffnen', 'Open game')}</button>` : ''}
@@ -48,7 +50,7 @@ async function renderGames(main, err) {
       <div class="hint">${T(`Spielzeit aller beobachteten Personen zusammen. Der Trend vergleicht mit den ${days} Tagen davor.`, `Playtime of all tracked people together. The trend compares with the ${days} days before.`)}</div>
       ${g.overview.length ? `<div class="gtable">${g.overview.slice(0, 25).map((e, i) => `
         <div class="rank">${i + 1}</div>
-        <div class="gname" title="${esc(e.game)}">${gIcon(e.icon, 36)}<div class="gtxt2">${esc(e.game)}${updBadge(e.updatedAt)}<div class="who">${pplTxt(e.players.length)} · ${T('am meisten', 'most')}: ${esc(e.players[0].name)} (${fmtDur(e.players[0].ms)})</div></div></div>
+        <div class="gname" title="${esc(e.game)}">${gIcon(e.icon, 36)}<div class="gtxt2">${e.universeId ? `<button class="linkish" data-game="${e.universeId}">${esc(e.game)}</button>` : esc(e.game)}${updBadge(e.updatedAt)}<div class="who">${pplTxt(e.players.length)} · ${T('am meisten', 'most')}: ${esc(e.players[0].name)} (${fmtDur(e.players[0].ms)})</div></div></div>
         <div class="barwrap" data-tip="${esc(`${e.game}: ${fmtDur(e.ms)} — ${e.players.map((p) => `${p.name} ${fmtDur(p.ms)}`).join(', ')}`)}"><div class="bar" style="width:${(e.ms / max) * 100}%"></div></div>
         <div class="val">${fmtDur(e.ms)}</div>
         <div>${trend(e)}</div>`).join('')}</div>` : `<div class="none">${T('Noch keine Spielzeit gemessen.', 'No playtime measured yet.')}</div>`}
@@ -70,6 +72,44 @@ function playersHtml(games) {
     <div class="ptxt">${T('Gerade', 'Now')}: <b>${fmtNum(x.pcount.at(-1)[1])}</b> ${T('Spieler', 'players')}${b ? ` · ${T('am vollsten meist um', 'usually fullest at')} <b>${hourTxt(b.peak)}</b> (Ø ${fmtNum(Math.round(b.avg[b.peak]))}) · ${T('am leersten um', 'emptiest at')} <b>${hourTxt(b.low)}</b> (Ø ${fmtNum(Math.round(b.avg[b.low]))})` : ` · ${T('Nach einem Tag steht hier, wann am meisten los ist.', 'After one day, this shows when it is busiest.')}`}</div>
     ${lineChart(x.pcount.map(([t, v]) => ({ t, v })), { label: T('Spieler', 'Players'), unit: T('Spieler', 'players') })}
   </div>`;
+}
+
+// ---------- Spiel-Seite ----------
+async function renderGamePage(main, err) {
+  const g = await api.gamePage(view.gameId);
+  if (view.sel !== 'game') return;
+  const backTo = ['games', null, 'week', 'circle'].includes(view.gameBack) ? view.gameBack : 'games';
+  const back = `<button class="btn" id="gback">← ${backTo === null ? T('Übersicht', 'Overview') : T('Zurück', 'Back')}</button>`;
+  if (!g) { main.innerHTML = err + back + `<div class="none">${T('Spiel nicht gefunden.', 'Game not found.')}</div>`; $('#gback').addEventListener('click', () => select(backTo)); return; }
+  const maxH = Math.max(...g.hours, 1), maxP = g.people[0]?.ms || 1, total = g.people.reduce((a, p) => a + p.ms, 0);
+  const topHour = g.hours.indexOf(Math.max(...g.hours));
+  main.innerHTML = err + back + `
+    <div class="gphead">${gIcon(g.icon, 72)}<div><h1>${esc(g.name)}</h1>${updBadge(g.updatedAt)}
+      <div class="whrow" style="margin-top:8px">
+        ${g.placeId ? `<button class="btn primary" id="gpsrv">${T('Server finden', 'Find server')}</button><button class="btn" data-open="game" data-oid="${g.placeId}">${T('Auf Roblox öffnen', 'Open on Roblox')}</button>` : ''}
+      </div></div></div>
+    <div class="tiles">
+      <div class="tile"><div class="k">${T('Spielen gerade weltweit', 'Playing worldwide now')}</div><div class="v">${fmtNum(g.playing)}</div></div>
+      <div class="tile"><div class="k">${T('Besuche insgesamt', 'Total visits')}</div><div class="v">${fmtNum(g.visits)}</div></div>
+      <div class="tile"><div class="k">${T('Deine Leute, 30 Tage', 'Your people, 30 days')}</div><div class="v">${fmtDur(total)}</div><div class="k">${pplTxt(g.people.filter((p) => p.ms).length)}</div></div>
+      <div class="tile"><div class="k">${T('Gerade drin', 'In it now')}</div><div class="v">${g.live.length}</div></div>
+    </div>
+    ${g.live.length ? `<div class="card"><h2>${T('Gerade drin', 'In it now')}</h2><div class="galone">${g.live.map((p) => `<button class="chip" data-person="${p.id}">${p.avatarUrl ? `<img src="${esc(p.avatarUrl)}" alt="">` : ''}${esc(p.name)} · ${T('seit', 'since')} ${fmtTime(p.since)}</button>`).join('')}</div></div>` : ''}
+    <div class="home-grid">
+      <div class="card"><h2>${T('Wer es spielt', 'Who plays it')}</h2><div class="hint">${T('Spielzeit der letzten 30 Tage.', 'Playtime of the last 30 days.')}</div>
+        ${g.people.length ? `<div class="gpartners">${g.people.slice(0, 15).map((p) => `<button class="gpart" data-person="${p.id}">
+          ${p.avatarUrl ? `<img src="${esc(p.avatarUrl)}" alt="">` : '<span class="ph"></span>'}<span class="gpn">${esc(p.name)}<small>${p.ms ? T('zuletzt ', 'last ') + fmtAgo(p.last) : T('länger her', 'a while ago')}</small></span>
+          <span class="gpv">${fmtDur(p.ms)}</span><span class="gpbar"><i style="width:${(p.ms / maxP) * 100}%"></i></span></button>`).join('')}</div>`
+          : `<div class="none">${T('Noch hat keiner deiner Leute das gespielt.', 'None of your people played this yet.')}</div>`}
+      </div>
+      <div class="card"><h2>${T('Wann deine Leute spielen', 'When your people play')}</h2>
+        <div class="hint">${total ? T(`Meistens um ${hourTxt(topHour)}. Summe der letzten 30 Tage pro Uhrzeit.`, `Mostly at ${hourTxt(topHour)}. Sum of the last 30 days per hour.`) : T('Noch keine Zeiten.', 'No times yet.')}</div>
+        <div class="hbars">${g.hours.map((ms, h) => `<div class="hb" data-tip="${esc(`${hourRange(h)}: ${fmtDur(ms)}`)}"><i style="height:${Math.max(2, (ms / maxH) * 100)}%" class="${h === topHour && ms ? 'top' : ''}"></i><span>${h % 3 ? '' : h}</span></div>`).join('')}</div>
+      </div>
+    </div>
+    ${playersHtml([{ ...g, game: g.name }]).replace(/<select class="pgame">[\s\S]*?<\/select>/, '')}`;
+  $('#gback').addEventListener('click', () => select(backTo));
+  $('#gpsrv')?.addEventListener('click', () => { view.serverGame = { placeId: g.placeId, name: g.name, icon: g.icon }; select('servers'); loadServers($('#main'), err); });
 }
 
 // ---------- Meine Woche ----------

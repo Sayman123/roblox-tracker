@@ -38,6 +38,8 @@ const T = (de, en) => (state.settings?.lang === 'en' ? en : de);
 const LOC = () => T('de-DE', 'en-GB');
 
 function prepare() {
+  // days the app was running (for "back after X days"), seeded once from the recorded sessions
+  if (!state.runDays) { state.runDays = {}; for (const s of state.sessions || []) if (!s.c && s.end > Date.now() - 60 * DAY) state.runDays[L.dayKey(s.start)] = 1; }
   // games each person has ever played (for "plays X for the first time"), seeded once from the history
   if (!state.played) { state.played = {}; for (const s of state.sessions || []) if (s.type === 2 && s.universeId) (state.played[s.userId] ??= {})[s.universeId] = 1; }
   // badge counts for the ranking: start from the events once
@@ -175,7 +177,21 @@ async function poll() {
       state.outage = null;
     }
     outageHolds = 0;
+    state.runDays ??= {};
+    state.runDays[L.dayKey(Date.now())] = 1;
+    for (const k of Object.keys(state.runDays)) if (k < L.dayKey(Date.now() - 60 * DAY)) delete state.runDays[k];
+    // when did people who come online right now go offline? (for "back after X days")
+    const lastEnd = {};
+    for (const p of pres) if (p.userPresenceType && !state.users[p.userId]?.live?.type) {
+      for (let i = state.sessions.length - 1; i >= 0; i--) if (state.sessions[i].userId === p.userId) { lastEnd[p.userId] = state.sessions[i].end; break; }
+    }
     const events = L.applyPresence(state, pres, state.gameNames, Date.now());
+    for (const e of events) {
+      if (e.kind === 'online' && !firstPoll && lastEnd[e.userId] && (state.users[e.userId].added || 0) < lastEnd[e.userId]) {
+        const d = L.comebackDays(lastEnd[e.userId], Date.now(), state.runDays);
+        if (d) e.comeback = d;
+      }
+    }
     for (const e of events) {
       const u = state.users[e.userId], l = u?.live;
       if (e.kind === 'offline' || l?.type !== 2 || !l.universeId) continue;
@@ -189,7 +205,7 @@ async function poll() {
       if (Date.now() > quietUntil) events.forEach(notify);
       const together = L.newTogether(groups, togetherKeys);
       if (state.settings.together !== false && Date.now() > quietUntil) together.forEach(notifyTogether);
-      for (const e of events) addEvent({ kind: e.kind, userId: e.userId, type: e.type, gameName: e.gameName, ...(e.newGame && { newGame: true }) });
+      for (const e of events) addEvent({ kind: e.kind, userId: e.userId, type: e.type, gameName: e.gameName, ...(e.newGame && { newGame: true }), ...(e.comeback && { comeback: e.comeback }) });
       for (const g of together) addEvent({ kind: 'together', ids: g.ids, gameName: g.gameName });
     }
     togetherKeys = groups.map((g) => g.key);
@@ -321,12 +337,17 @@ async function checkProfiles() {
       const sig = L.avatarSignature(avatars[u.id]);
       const newUrl = thumbs[u.id] || u.avatarUrl;
       const avatarChanged = sig && u.avatarSig && sig !== u.avatarSig;
+      // some people change outfits every hour: changes within 6 h become one entry (one event, one picture)
+      const prev = avatarChanged ? state.changes.findLast((c) => c.userId === u.id && c.field === 'avatar') : null;
+      const merge = prev && Date.now() - prev.time < 6 * 3600e3;
       // remember the local gallery pictures for before/after: Roblox image links expire after ~30 days
-      if (avatarChanged) diff.push({ field: 'avatar', from: u.avatarUrl, to: newUrl, fromFile: state.avatarHistory?.[u.id]?.at(-1)?.file || null });
+      if (avatarChanged && !merge) diff.push({ field: 'avatar', from: u.avatarUrl, to: newUrl, fromFile: state.avatarHistory?.[u.id]?.at(-1)?.file || null });
       for (const d of diff) state.changes.push({ userId: u.id, time: Date.now(), ...d });
       if (avatarChanged) {
-        const entry = state.changes.at(-1);
-        saveAvatarSnapshot(u.id).then((ok) => { if (ok) entry.toFile = state.avatarHistory[u.id].at(-1).file; });
+        const entry = merge ? prev : state.changes.at(-1);
+        if (merge) { entry.to = newUrl; entry.time = Date.now(); entry.n = (entry.n || 1) + 1; }
+        // Roblox renders the new picture with a delay; right away we would often save the old one again
+        setTimeout(() => saveAvatarSnapshot(u.id, merge ? entry.toFile : null).then((ok) => { if (ok) entry.toFile = state.avatarHistory[u.id].at(-1).file; }), 90e3);
       } else if (sig && !state.avatarHistory?.[u.id]?.length) saveAvatarSnapshot(u.id); // first picture for the gallery
       if (diff.length) addEvent({ kind: 'profile', userId: u.id, fields: diff.map((d) => d.field) });
       if (diff.length && firstTime(`${u.id}:profile`)) {
@@ -346,7 +367,35 @@ async function checkProfiles() {
 const MAX_AVATARS_PER_PERSON = 60;
 const avatarDir = (id) => path.join(app.getPath('userData'), 'avatars', String(Number(id)));
 const snapshotting = new Set();
-async function saveAvatarSnapshot(id) {
+// gallery pictures at 250 px instead of 420: about a third of the space, still sharp in the app
+function shrinkPng(buf) {
+  const img = nativeImage.createFromBuffer(buf);
+  if (img.isEmpty() || img.getSize().width <= 260) return buf;
+  const out = img.resize({ width: 250, quality: 'best' }).toPNG();
+  return out.length && out.length < buf.length ? out : buf;
+}
+function shrinkOldAvatars() { // once, for pictures saved before 1.26
+  const root = path.join(app.getPath('userData'), 'avatars');
+  let saved = 0;
+  try {
+    for (const d of fs.readdirSync(root)) for (const f of fs.readdirSync(path.join(root, d))) {
+      const p = path.join(root, d, f), b = fs.readFileSync(p), s = shrinkPng(b);
+      if (s !== b) { fs.writeFileSync(p, s); saved += b.length - s.length; }
+    }
+  } catch (e) { if (e.code !== 'ENOENT') { log('warn', 'shrinking avatars failed', e); return; } }
+  state.avatarsShrunk = true;
+  log('info', 'avatar pictures shrunk, saved', Math.round(saved / 1e6), 'MB');
+  save();
+}
+const dirSize = (d) => { let n = 0, c = 0; try { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) { const x = dirSize(path.join(d, e.name)); n += x.n; c += x.c; } else { n += fs.statSync(path.join(d, e.name)).size; c++; } } } catch { /* missing */ } return { n, c }; };
+ipcMain.handle('storage', () => {
+  const ud = app.getPath('userData');
+  let data = 0; try { data = fs.statSync(path.join(ud, 'data.json')).size; } catch { /* not saved yet */ }
+  return { data, avatars: dirSize(path.join(ud, 'avatars')), backups: backupDir() ? dirSize(backupDir()) : { n: 0, c: 0 }, logs: dirSize(path.join(ud, 'logs')),
+    sessions: state.sessions.length, compacted: state.sessions.filter((x) => x.c).length, events: state.events?.length || 0, since: state.sessions[0]?.start || null };
+});
+/** replace: file name of an in-between outfit picture to drop (merged quick changes). */
+async function saveAvatarSnapshot(id, replace = null) {
   if (snapshotting.has(id)) return false;
   snapshotting.add(id);
   try {
@@ -354,14 +403,16 @@ async function saveAvatarSnapshot(id) {
     if (!url || new URL(url).hostname !== 'tr.rbxcdn.com') return false; // image not ready yet, or unexpected host
     const r = await fetch(url, { signal: AbortSignal.timeout(15000) });
     if (!r.ok || !/^image\/png$/i.test(r.headers.get('content-type') || '')) return false;
-    const buf = Buffer.from(await r.arrayBuffer());
-    if (!buf.length || buf.length > 2e6) return false;
+    const raw = Buffer.from(await r.arrayBuffer());
+    if (!raw.length || raw.length > 2e6) return false;
+    const buf = shrinkPng(raw);
     const dir = avatarDir(id);
     fs.mkdirSync(dir, { recursive: true });
     const file = `${Date.now()}.png`;
     fs.writeFileSync(path.join(dir, file), buf);
     state.avatarHistory ??= {};
     const list = (state.avatarHistory[id] ??= []);
+    if (replace && list.at(-1)?.file === replace && list.length > 1) fs.rmSync(path.join(dir, path.basename(list.pop().file)), { force: true });
     list.push({ t: Date.now(), file });
     while (list.length > MAX_AVATARS_PER_PERSON) fs.rmSync(path.join(dir, list.shift().file), { force: true });
     return true;
@@ -389,6 +440,12 @@ function notify(ev) {
   const n = u.notify || {};
   const name = u.displayName || u.name;
   const gameKey = ev.gameName && `${u.id}:game:${ev.gameName}`;
+  if (ev.comeback && state.settings.comeback !== false && n.online !== false) {
+    firstTime(`${u.id}:online`);
+    if (gameKey) firstTime(gameKey);
+    toast(T(`👋 ${name} ist wieder da`, `👋 ${name} is back`), T(`Nach ${ev.comeback} Tagen wieder online`, `Online again after ${ev.comeback} days`) + (ev.type === 2 && ev.gameName ? T(` · spielt ${ev.gameName}`, ` · playing ${ev.gameName}`) : ''), u.id);
+    return;
+  }
   if (ev.newGame && state.settings.newGames !== false && n.game !== false) {
     if (ev.kind === 'online') firstTime(`${u.id}:online`);
     firstTime(gameKey);
@@ -735,6 +792,24 @@ ipcMain.handle('set-fav', (_e, id, fav) => {
   push();
 });
 
+const gameInfoCache = new Map(); // universeId -> { d, t }: the page re-renders every minute, Roblox needs asking only every 10
+ipcMain.handle('game-page', async (_e, universeId) => {
+  const uid = Number(universeId);
+  if (!Number.isInteger(uid) || uid <= 0) return null;
+  const now = Date.now();
+  let info = gameInfoCache.get(uid);
+  if (!(info?.t > now - 10 * 60e3)) { info = { d: await R.getGameInfo(uid).catch(() => info?.d || null), t: now }; gameInfoCache.set(uid, info); }
+  const st = L.gameStats(state.sessions, uid, now - 30 * DAY, now);
+  const pub = (id) => ({ id, name: state.users[id].displayName, avatarUrl: state.users[id].avatarUrl });
+  const pl = state.players?.[uid] || [];
+  return {
+    universeId: uid, name: info.d?.name || state.gameNames[uid] || `#${uid}`, icon: info.d?.icon || null, placeId: info.d?.placeId || null,
+    playing: info.d?.playing ?? null, visits: info.d?.visits ?? null, updatedAt: state.gameUpdated?.[uid] || null,
+    live: Object.values(state.users).filter((u) => u.live?.type === 2 && u.live.universeId === uid).map((u) => ({ ...pub(u.id), since: u.live.since })),
+    people: st.people.filter((p) => state.users[p.id]).map((p) => ({ ...pub(p.id), ms: p.ms, last: p.last })),
+    hours: st.hours, pcount: pl.length >= 2 ? pl : null, busy: L.busyHours(pl),
+  };
+});
 ipcMain.handle('game-info', (_e, universeId) => (Number.isInteger(universeId) ? R.getGameInfo(universeId).catch(() => null) : null));
 
 ipcMain.handle('test-webhook', () => sendWebhook(T('Test von Roblox Tracker', 'Test from Roblox Tracker'), T('Wenn du das siehst, kommen Meldungen auch aufs Handy. 🎉', 'If you see this, alerts reach your phone too. 🎉')));
@@ -763,7 +838,7 @@ ipcMain.handle('set-settings', (_e, s) => {
   if ('lang' in s) { state.settings.lang = s.lang === 'en' ? 'en' : 'de'; if (tray) trayMenu(); }
   if ('together' in s) state.settings.together = !!s.together;
   if ('recap' in s) state.settings.recap = !!s.recap;
-  for (const k of ['winNotify', 'discordNotify', 'onceDaily', 'gameUpdates', 'itemAlerts', 'badges', 'newGames']) if (k in s) state.settings[k] = !!s[k];
+  for (const k of ['winNotify', 'discordNotify', 'onceDaily', 'gameUpdates', 'itemAlerts', 'badges', 'newGames', 'comeback']) if (k in s) state.settings[k] = !!s[k];
   if ('winNotify' in s && tray) trayMenu();
   if ('autostart' in s) state.settings.autostart = !!s.autostart;
   applyAutostart();
@@ -834,6 +909,7 @@ ipcMain.handle('stats', async (_e, id, days) => {
     trackedSince: state.users[id]?.added || null,
     records: L.records(state.sessions, id, now, state.archive.longest[id]),
     heatmap: L.weekHeatmap(state.sessions, id, L.addDays(today, -27), now),
+    calendar: { days: L.dayTotals(state.sessions, id, L.addDays(L.weekStart(today), -52 * 7), now), since: Math.min(state.users[id]?.added || now, ...state.sessions.filter((x) => x.userId === id).slice(0, 1).map((x) => x.start)) },
     counts: state.social?.[id]?.counts || [],
     badges: await withBadgeIcons((state.badges?.[id]?.list || []).slice(-12).reverse()),
     badgesNeedLogin: !loggedIn(),
@@ -1318,6 +1394,7 @@ app.whenReady().then(() => {
   if (dailyBackup()) compact(); // compact only when today's backup exists
   setInterval(() => { checkUpdate(); if (dailyBackup()) compact(); rolimons().catch(() => {}); checkMyItems(); }, 60 * 60 * 1000); // daily price snapshot even without opening the market
   setTimeout(checkMyItems, 30 * 1000);
+  if (!state.avatarsShrunk) setTimeout(shrinkOldAvatars, 60 * 1000);
   rolimons().catch(() => {});
   setInterval(poll, POLL_MS);
   setInterval(checkProfiles, PROFILE_MS);

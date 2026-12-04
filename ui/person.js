@@ -115,6 +115,7 @@ function statsHtml(u, s) {
       <div class="hint">${T('Durchschnittliche Online-Minuten pro Tag und Uhrzeit, letzte 14 Tage.', 'Average online minutes per day and hour, last 14 days.')}</div>
       ${columnsHtml(s.hours, (v, h) => `${hourRange(h)}: Ø ${Math.round(v * 60)} ${T('Min. online', 'min online')}`)}
     </div>
+    ${calendarHtml(s.calendar)}
     ${heatmapHtml(s.heatmap)}
     ${badgesHtml(u, s)}
     ${countsHtml(s.counts)}
@@ -123,6 +124,35 @@ function statsHtml(u, s) {
 }
 
 const WEEKDAYS = () => T(['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'], ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']);
+// GitHub-style year: one square per day, darker = longer online
+function calendarHtml(c) {
+  if (!c) return '';
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const monday = (t) => { const d = new Date(t); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); };
+  const add = (t, n) => { const d = new Date(t); d.setDate(d.getDate() + n); return d.getTime(); };
+  const start = add(monday(today.getTime()), -52 * 7), since = new Date(c.since).setHours(0, 0, 0, 0);
+  const lvl = (ms) => (!ms ? 0 : ms < 30 * 60e3 ? 1 : ms < 90 * 60e3 ? 2 : ms < 3 * 3600e3 ? 3 : 4);
+  const vals = Object.entries(c.days).filter(([d]) => Number(d) >= since);
+  const on = vals.filter(([, ms]) => ms >= 60e3).length, tracked = Math.round((today.getTime() - since) / DAY) + 1;
+  let cells = '', months = '', lastM = -1;
+  for (let w = 0; w <= 52; w++) {
+    const wk = add(start, w * 7), m = new Date(wk).getMonth();
+    months += `<span>${m !== lastM && new Date(wk).getDate() <= 7 ? new Date(wk).toLocaleDateString(LOC(), { month: 'short' }) : ''}</span>`;
+    if (new Date(wk).getDate() <= 7) lastM = m;
+    for (let d = 0; d < 7; d++) {
+      const t = add(wk, d);
+      if (t > today.getTime()) { cells += '<i class="cz"></i>'; continue; }
+      const ms = c.days[t] || 0;
+      cells += t < since ? '<i class="cpre"></i>' : `<i class="cl${lvl(ms)}" data-tip="${esc(`${new Date(t).toLocaleDateString(LOC(), { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })}: ${ms ? fmtDur(ms) : T('nicht online', 'not online')}`)}"></i>`;
+    }
+  }
+  return `<div class="card"><h2>${T('Online-Kalender', 'Online calendar')}</h2>
+    <div class="hint">${T(`Jeder Tag ein Kästchen, je dunkler, desto länger online. An ${on} von ${tracked} beobachteten Tagen online.`, `One square per day, darker = longer online. Online on ${on} of ${tracked} tracked days.`)}</div>
+    <div class="cal"><div class="calm">${months}</div><div class="calg">${cells}</div></div>
+    <div class="calkey">${T('weniger', 'less')} <i class="cl0"></i><i class="cl1"></i><i class="cl2"></i><i class="cl3"></i><i class="cl4"></i> ${T('mehr', 'more')}<span>· ${T('< 30 Min. · < 1,5 Std. · < 3 Std. · 3 Std.+', '< 30 min · < 1.5 h · < 3 h · 3 h+')}</span></div>
+  </div>`;
+}
+
 function heatmapHtml(grid) {
   const max = Math.max(...grid.flat(), 1), wd = WEEKDAYS();
   const head = `<h2>${T('Woche auf einen Blick', 'Week at a glance')}</h2><div class="hint">${T('Wann online, nach Wochentag und Uhrzeit. Letzte 4 Wochen, je dunkler, desto öfter.', 'When online, by weekday and hour. Last 4 weeks, the darker, the more often.')}</div>`;

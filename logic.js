@@ -438,6 +438,49 @@ function detectGameUpdates(known, games, reported = {}, now = Date.now(), bumps 
   return out;
 }
 
+/** Days someone was away (0 if < 5, or if the app itself was off most of those days: then we just don't know). */
+function comebackDays(lastEnd, now, runDays) {
+  if (!lastEnd) return 0;
+  const days = Math.round((dayStart(now) - dayStart(lastEnd)) / 864e5);
+  if (days < 5) return 0;
+  let ran = 0;
+  for (let d = addDays(dayStart(lastEnd), 1); d < dayStart(now); d = addDays(d, 1)) if (runDays[dayKey(d)]) ran++;
+  return ran >= (days - 1) * 0.7 ? days : 0;
+}
+
+/** One game, all tracked people: time per person (+ last time played) and per local hour of day. */
+function gameStats(sessions, universeId, from, to) {
+  const people = {}, hours = Array(24).fill(0);
+  for (const s of sessions) {
+    if (s.type !== 2 || s.universeId !== universeId) continue;
+    const p = (people[s.userId] ??= { id: s.userId, ms: 0, last: 0 });
+    p.last = Math.max(p.last, s.end);
+    const ms = clip(s, from, to);
+    if (!ms) continue;
+    p.ms += ms;
+    if (s.c) continue; // day blocks have no real clock time
+    for (let t = Math.max(s.start, from); t < Math.min(s.end, to);) {
+      const d = new Date(t), next = Math.min(new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours() + 1).getTime(), s.end, to);
+      hours[d.getHours()] += next - t;
+      t = next;
+    }
+  }
+  return { people: Object.values(people).sort((a, b) => b.ms - a.ms || b.last - a.last), hours };
+}
+
+/** Online time per local day -> { [dayStart]: ms } */
+function dayTotals(sessions, userId, from, to) {
+  const m = {};
+  for (const s of sessions) {
+    if (s.userId !== userId || s.end <= from || s.start >= to) continue;
+    for (let d = dayStart(Math.max(s.start, from)); d < Math.min(s.end, to); d = addDays(d, 1)) {
+      const ms = clip(s, d, addDays(d, 1));
+      if (ms) m[d] = (m[d] || 0) + ms;
+    }
+  }
+  return m;
+}
+
 /** Player count of a game, one point per hour, last 8 days. list: [[hourStart, players]] (changed in place). */
 function addPlayerPoint(list, t, n) {
   const h = Math.floor(t / 3600e3) * 3600e3;
@@ -667,4 +710,4 @@ function releaseNotes(body, lang) {
   return ((lang === 'en' && en ? en[1] : de) || '').trim().slice(0, 1200);
 }
 
-module.exports = { strongEdges, findGroups, addPlayerPoint, busyHours, badgeRanking, releaseNotes, newBadges, addCount, friendDiff, weekHeatmap, massDrop, toCsv, applyPresence, timeByGame, totals, daySegments, hourProfile, diffProfile, togetherGroups, newTogether, addValuePoint, parseNames, avatarSignature, rateServers, weekStart, addDays, weekDays, records, weeklyRecap, firstToday, recapDue, predictOnline, activityTrend, missingPerson, detectGameUpdates, pairTogether, parseRolimons, dayKey, priceChange, findDrops, findDeals, watchAlerts, ownItemAlerts, isNewer, gamesOverview, weekTotals, lastSeen, longestStretches, togetherTime, addTogether, mergeTogether, compactSessions, WEBHOOK_RE, MIN };
+module.exports = { comebackDays, gameStats, dayTotals, strongEdges, findGroups, addPlayerPoint, busyHours, badgeRanking, releaseNotes, newBadges, addCount, friendDiff, weekHeatmap, massDrop, toCsv, applyPresence, timeByGame, totals, daySegments, hourProfile, diffProfile, togetherGroups, newTogether, addValuePoint, parseNames, avatarSignature, rateServers, weekStart, addDays, weekDays, records, weeklyRecap, firstToday, recapDue, predictOnline, activityTrend, missingPerson, detectGameUpdates, pairTogether, parseRolimons, dayKey, priceChange, findDrops, findDeals, watchAlerts, ownItemAlerts, isNewer, gamesOverview, weekTotals, lastSeen, longestStretches, togetherTime, addTogether, mergeTogether, compactSessions, WEBHOOK_RE, MIN };
