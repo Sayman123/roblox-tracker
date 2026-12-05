@@ -240,41 +240,67 @@ async function renderFriends(main, err) {
     return;
   }
   const open = fl.friends.filter((f) => !f.tracked);
+  const rm = view.friendMode === 'remove';
+  const seen = Object.fromEntries(data.users.map((u) => [u.id, u.lastSeen]));
   main.innerHTML = err + `
-    <h1 style="margin:0 0 4px;font-size:22px">${T('Freunde importieren', 'Import friends')}</h1>
-    <div class="hint" style="color:var(--muted);margin-bottom:14px">${T(`${fl.friends.length} Freunde von ${esc(data.authUser.displayName)}, davon ${open.length} noch nicht in der Liste.`, `${fl.friends.length} friends of ${esc(data.authUser.displayName)}, ${open.length} of them not in the list yet.`)}</div>
+    <h1 style="margin:0 0 4px;font-size:22px">${rm ? T('Freunde entfernen', 'Remove friends') : T('Freunde importieren', 'Import friends')}</h1>
+    <div class="hint" style="color:var(--muted);margin-bottom:10px">${rm
+      ? T(`Abhaken, wen du auf Roblox als Freund entfernen willst. ${fl.friends.length} Freunde.`, `Tick who you want to remove as a friend on Roblox. ${fl.friends.length} friends.`)
+      : T(`${fl.friends.length} Freunde von ${esc(data.authUser.displayName)}, davon ${open.length} noch nicht in der Liste.`, `${fl.friends.length} friends of ${esc(data.authUser.displayName)}, ${open.length} of them not in the list yet.`)}</div>
+    <div class="seg">${[['add', T('Zur App hinzufügen', 'Add to the app')], ['remove', T('Auf Roblox entfernen', 'Remove on Roblox')]].map(([k, t]) => `<button data-fmode="${k}" class="${(rm ? 'remove' : 'add') === k ? 'active' : ''}">${t}</button>`).join('')}</div>
     <div class="whrow" style="margin-bottom:12px;align-items:center">
       <input id="fSearch" type="search" placeholder="${T('Freunde durchsuchen…', 'Search friends…')}" aria-label="${T('Freunde durchsuchen', 'Search friends')}" style="flex:1;min-width:200px">
-      <label class="check"><input type="checkbox" id="fAll"> ${T('Alle auswählen', 'Select all')}</label>
-      <button class="btn primary" id="fAdd" disabled>${T('Ausgewählte hinzufügen', 'Add selected')}</button>
+      ${rm ? '' : `<label class="check"><input type="checkbox" id="fAll"> ${T('Alle auswählen', 'Select all')}</label>`}
+      <button class="btn ${rm ? 'danger' : 'primary'}" id="fAdd" disabled>${rm ? T('Ausgewählte entfernen', 'Remove selected') : T('Ausgewählte hinzufügen', 'Add selected')}</button>
     </div>
     <div id="fMsg" class="msg" role="status" style="padding-left:0"></div>
     <div class="flist">${fl.friends.map((f) => `
-      <label class="frow ${f.tracked ? 'done' : ''}" data-q="${esc((f.displayName + ' ' + f.name).toLowerCase())}">
-        <input type="checkbox" value="${f.id}" ${f.tracked ? 'disabled checked' : ''}>
+      <label class="frow ${!rm && f.tracked ? 'done' : ''}" data-q="${esc((f.displayName + ' ' + f.name).toLowerCase())}">
+        <input type="checkbox" value="${f.id}" ${!rm && f.tracked ? 'disabled checked' : ''}>
         ${f.avatarUrl ? `<img src="${esc(f.avatarUrl)}" alt="">` : '<span class="ph"></span>'}
         <span class="who"><b>${esc(f.displayName)}</b><span>@${esc(f.name)}</span></span>
-        ${f.tracked ? `<span class="tag">${T('schon drin', 'already in')}</span>` : ''}
+        ${f.tracked ? `<span class="tag">${rm ? (seen[f.id] ? T(`zuletzt ${fmtAgo(seen[f.id])}`, `last ${fmtAgo(seen[f.id])}`) : T('in der App', 'in the app')) : T('schon drin', 'already in')}</span>` : ''}
       </label>`).join('')}</div>`;
   const boxes = () => [...main.querySelectorAll('.frow:not(.done):not([hidden]) input')];
+  const picked = () => [...main.querySelectorAll('.frow:not(.done) input:checked')].map((b) => Number(b.value));
   const update = () => {
-    const n = main.querySelectorAll('.frow:not(.done) input:checked').length;
+    const n = picked().length;
     $('#fAdd').disabled = !n;
-    $('#fAdd').textContent = n ? T(`${n} hinzufügen`, `Add ${n}`) : T('Ausgewählte hinzufügen', 'Add selected');
+    $('#fAdd').textContent = rm ? (n ? T(`${n} entfernen`, `Remove ${n}`) : T('Ausgewählte entfernen', 'Remove selected')) : (n ? T(`${n} hinzufügen`, `Add ${n}`) : T('Ausgewählte hinzufügen', 'Add selected'));
   };
+  main.querySelectorAll('[data-fmode]').forEach((b) => b.addEventListener('click', () => { view.friendMode = b.dataset.fmode; renderFriends(main, err); }));
   main.querySelector('.flist').addEventListener('change', update);
-  $('#fAll').addEventListener('change', (e) => { boxes().forEach((b) => (b.checked = e.target.checked)); update(); });
+  $('#fAll')?.addEventListener('change', (e) => { boxes().forEach((b) => (b.checked = e.target.checked)); update(); });
   $('#fSearch').addEventListener('input', (e) => {
     const q = e.target.value.toLowerCase();
     main.querySelectorAll('.frow').forEach((r) => (r.hidden = !!q && !r.dataset.q.includes(q)));
   });
+  const msg = (t, bad) => { $('#fMsg').className = bad ? 'msg err' : 'msg'; $('#fMsg').textContent = t; };
   $('#fAdd').addEventListener('click', async () => {
-    const ids = [...main.querySelectorAll('.frow:not(.done) input:checked')].map((b) => Number(b.value));
+    const ids = picked();
+    if (rm) {
+      const names = fl.friends.filter((f) => ids.includes(f.id)).map((f) => f.displayName);
+      const list = names.slice(0, 15).join(', ') + (names.length > 15 ? T(` und ${names.length - 15} weitere`, ` and ${names.length - 15} more`) : '');
+      if (!confirm(T(`${names.length} ${names.length === 1 ? 'Freund' : 'Freunde'} auf Roblox entfernen?\n\n${list}\n\nDas lässt sich nicht rückgängig machen. Um wieder befreundet zu sein, müsstest du neue Anfragen schicken.`,
+        `Remove ${names.length} ${names.length === 1 ? 'friend' : 'friends'} on Roblox?\n\n${list}\n\nThis can't be undone. To be friends again you would have to send new requests.`))) return;
+      $('#fAdd').disabled = true;
+      main.querySelectorAll('.frow input').forEach((b) => (b.disabled = true));
+      msg(T(`Entferne… 0 von ${ids.length}`, `Removing… 0 of ${ids.length}`));
+      const r = await api.unfriend(ids);
+      const gone = new Set(r.done || []);
+      fl.friends = fl.friends.filter((f) => !gone.has(f.id));
+      await renderFriends(main, err);
+      if (r.error && !gone.size) return msg(r.error, true);
+      msg(T(`${gone.size} entfernt.`, `${gone.size} removed.`)
+        + (r.failed?.length ? T(` ${r.failed.length} hat nicht geklappt.`, ` ${r.failed.length} failed.`) : '')
+        + (r.stopped ? T(' Abgebrochen, weil Roblox mehrmals Fehler gemeldet hat. Später nochmal versuchen.', ' Stopped because Roblox reported errors several times. Try again later.') : '')
+        + (r.skipped ? T(` ${r.skipped} waren schon keine Freunde mehr.`, ` ${r.skipped} were no longer friends.`) : ''), !!(r.failed?.length || r.error));
+      return;
+    }
     $('#fAdd').disabled = true;
-    $('#fMsg').className = 'msg';
-    $('#fMsg').textContent = T('Füge hinzu…', 'Adding…');
+    msg(T('Füge hinzu…', 'Adding…'));
     const r = await api.addIds(ids);
-    if (r.error) { $('#fMsg').className = 'msg err'; $('#fMsg').textContent = r.error; update(); return; }
+    if (r.error) { msg(r.error, true); update(); return; }
     for (const f of fl.friends) if (ids.includes(f.id)) f.tracked = true;
     data = await api.state();
     renderList();
@@ -282,6 +308,7 @@ async function renderFriends(main, err) {
     $('#fMsg').textContent = T(`${r.added.length} hinzugefügt. Die App beobachtet sie ab jetzt.`, `${r.added.length} added. The app tracks them from now on.`);
   });
 }
+api.onUnfriendProgress((n, total) => { const m = $('#fMsg'); if (m && view.sel === 'friends') m.textContent = T(`Entferne… ${n} von ${total}`, `Removing… ${n} of ${total}`); });
 
 // ---------- Beste Online-Zeit ----------
 const RAMP = ['#262624', '#184f95', '#1c5cab', '#2a78d6', '#5598e7', '#86b6ef', '#cde2fb']; // sequential blue, dark mode

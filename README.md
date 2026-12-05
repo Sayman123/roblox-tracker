@@ -24,6 +24,7 @@ The app runs quietly next to the clock in the taskbar and checks every minute wh
 | 🕹️ **Games & server finder** | What your people play, game updates, and a server finder that picks the server with the best ping and enough room. |
 | 💎 **Market** | Your limiteds with value and RAP, price drops, cheap offers, new items in the catalog and a watchlist with price alarm. Hints only, no buying advice. |
 | 🕸️ **Friend circle** | Who plays with whom, shown as a network. Plus the best time to catch everyone online. |
+| 👥 **Friends list** | Import your Roblox friends with one click, or tick several and remove them on Roblox at once. |
 | 🛡️ **Safe & private** | Daily backups, export as Excel file, detection of Roblox outages. |
 
 ## 📸 Screenshots
@@ -39,7 +40,8 @@ The app runs quietly next to the clock in the taskbar and checks every minute wh
 ## 🔒 Your data
 
 - **Everything stays on your PC.** There is no server, the app only asks the public interfaces of Roblox and Rolimons.
-- The **Roblox login is optional**. It unlocks a few extras, e.g. badges, friends lists and joining servers. The login is stored with Windows encryption, only sent to roblox.com and only used for reading.
+- The **Roblox login is optional**. It unlocks a few extras, e.g. badges, friends lists and joining servers. The login is stored with Windows encryption and only sent to roblox.com.
+- The app only **reads** with your login, with one exception: **removing friends**, and only when you tick people yourself and confirm.
 - All measured times are kept when you update.
 
 <details>
@@ -69,6 +71,7 @@ Die App läuft leise neben der Uhr in der Taskleiste und prüft jede Minute, wer
 | 🕹️ **Spiele & Server-Finder** | Was deine Leute spielen, Spiel-Updates, und ein Server-Finder, der dir den Server mit dem besten Ping und genug Platz sucht. |
 | 💎 **Markt** | Deine Limiteds mit Wert und RAP, Preisstürze, günstige Angebote, neue Items im Katalog und eine Merkliste mit Preis-Alarm. Nur Hinweise, keine Kaufempfehlung. |
 | 🕸️ **Freundeskreis** | Wer spielt mit wem: als Netz dargestellt. Dazu die beste Uhrzeit, um alle online zu erwischen. |
+| 👥 **Freundesliste** | Roblox-Freunde mit einem Klick importieren, oder mehrere abhaken und auf einmal auf Roblox entfernen. |
 | 🛡️ **Sicher & privat** | Backups jeden Tag, Export als Excel-Datei, Erkennung von Roblox-Störungen. |
 
 <sub>Bilder: siehe oben (mit erfundenen Beispiel-Leuten und -Spielen).</sub>
@@ -76,7 +79,8 @@ Die App läuft leise neben der Uhr in der Taskleiste und prüft jede Minute, wer
 ### 🔒 Deine Daten
 
 - **Alles bleibt auf deinem PC.** Es gibt keinen Server, die App fragt nur die öffentlichen Schnittstellen von Roblox und Rolimons ab.
-- Der **Roblox-Login ist freiwillig**. Er schaltet ein paar Extras frei, z. B. Badges, Freundeslisten und das Beitreten in Server. Der Login wird mit der Windows-Verschlüsselung gespeichert, nur an roblox.com geschickt und nur zum Lesen benutzt.
+- Der **Roblox-Login ist freiwillig**. Er schaltet ein paar Extras frei, z. B. Badges, Freundeslisten und das Beitreten in Server. Der Login wird mit der Windows-Verschlüsselung gespeichert und nur an roblox.com geschickt.
+- Die App **liest** mit deinem Login nur, mit einer Ausnahme: **Freunde entfernen**, und das nur, wenn du selbst Leute abhakst und bestätigst.
 - Bei einem Update bleiben alle gemessenen Zeiten erhalten.
 
 </details>

@@ -1,4 +1,4 @@
-// Roblox web APIs. Works without login; with the user's own cookie some read-only calls unlock.
+// Roblox web APIs. Works without login; with the user's own cookie some read-only calls unlock (only write call: unfriend, on the user's click).
 const JSON_H = { 'Content-Type': 'application/json', Accept: 'application/json' };
 
 let cookie = null; // .ROBLOSECURITY, only ever kept in memory here
@@ -25,6 +25,12 @@ async function req(url, opt = {}, csrfRetry = false) {
   if (r.status === 401 && auth && !(await stillValid())) { cookie = null; onExpired(); return req(url, opt, csrfRetry); }
   if (!r.ok) { const e = new Error(`HTTP ${r.status}`); e.status = r.status; throw e; }
   return r.json();
+}
+
+/** Remove a friend. The only call that changes something on the account; only ever started by the user's own click. */
+async function unfriend(id) {
+  if (!cookie) { const e = new Error('not logged in'); e.status = 401; throw e; }
+  await req(`https://friends.roblox.com/v1/users/${Number(id)}/unfriend`, { method: 'POST' });
 }
 
 /** Who is logged in with the current cookie; throws on a bad cookie. */
@@ -356,4 +362,4 @@ async function getSocialCounts(id) {
   return { friends: f.count, followers: fo.count };
 }
 
-module.exports = { getUserBadges, getUserBadgeIds, getBadge, getBadgeIcons, getSocialCounts, getResaleData, getClassicCollectibleIds, getRolimons, getCatalogDetails, searchNewCollectibles, getAssetThumbs, searchGames, getServers, getGamesBasic, getAvatars, getGameIcons, setAuth, getAuthUser, getFriendIds, findUsers, getGameInfo, getPresence, getUsers, getThumbs, getGameNames, getProfile, getCollectibles };
+module.exports = { unfriend, getUserBadges, getUserBadgeIds, getBadge, getBadgeIcons, getSocialCounts, getResaleData, getClassicCollectibleIds, getRolimons, getCatalogDetails, searchNewCollectibles, getAssetThumbs, searchGames, getServers, getGamesBasic, getAvatars, getGameIcons, setAuth, getAuthUser, getFriendIds, findUsers, getGameInfo, getPresence, getUsers, getThumbs, getGameNames, getProfile, getCollectibles };

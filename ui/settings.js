@@ -65,8 +65,8 @@ function renderSettings(main, err) {
     <div class="card">
       <h2>${T('Roblox-Login (optional)', 'Roblox login (optional)')}</h2>
       <div class="hint">${T(`Damit kannst du deine Freundesliste importieren, das Inventar wird seltener gebremst, und du siehst den Status von Freunden, die ihn nur für Freunde freigegeben haben.
-        Die App <b>liest</b> damit nur, schickt ihn ausschließlich an roblox.com und speichert ihn mit der Windows-Verschlüsselung.`, `With it you can import your friends list, the inventory is rate limited less often, and you see the status of friends who only share it with friends.
-        The app only <b>reads</b> with it, sends it only to roblox.com and stores it with Windows encryption.`)}</div>
+        Die App <b>liest</b> damit nur (einzige Ausnahme: Freunde entfernen, wenn du es selbst auswählst und bestätigst), schickt ihn ausschließlich an roblox.com und speichert ihn mit der Windows-Verschlüsselung.`, `With it you can import your friends list, the inventory is rate limited less often, and you see the status of friends who only share it with friends.
+        The app only <b>reads</b> with it (only exception: removing friends, when you pick and confirm it yourself), sends it only to roblox.com and stores it with Windows encryption.`)}</div>
       ${data.authUser ? `
         <div class="whrow" style="align-items:center"><span style="flex:1">${T('Angemeldet als', 'Logged in as')} <b>${esc(data.authUser.displayName)}</b> (@${esc(data.authUser.name)})</span>
         <button class="btn danger" id="logoutBtn">${T('Abmelden und Login löschen', 'Log out and delete login')}</button></div>` : `

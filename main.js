@@ -763,6 +763,37 @@ ipcMain.handle('friends', async () => {
   }
 });
 
+// unfriend: only people who really are friends right now, one by one with a pause (Roblox blocks bursts), progress to the window
+let unfriending = false;
+ipcMain.handle('unfriend', async (_e, ids) => {
+  if (!state.authUser || !loggedIn()) return { error: T('Bitte zuerst anmelden.', 'Please log in first.') };
+  if (unfriending) return { error: T('Läuft schon.', 'Already running.') };
+  if (!Array.isArray(ids) || !ids.length || ids.length > 200 || !ids.every((i) => Number.isInteger(i) && i > 0)) return { error: T('Ungültige Auswahl.', 'Invalid selection.') };
+  unfriending = true;
+  const done = [], failed = [];
+  try {
+    const friends = new Set(await R.getFriendIds(state.authUser.id));
+    const todo = ids.filter((id) => friends.has(id));
+    let errs = 0;
+    for (const [i, id] of todo.entries()) {
+      try {
+        await R.unfriend(id).catch(async (e) => { if (e.status !== 429) throw e; await sleep(10000); return R.unfriend(id); });
+        done.push(id); errs = 0;
+      } catch (e) {
+        failed.push(id); log('warn', 'unfriend failed', e);
+        if (++errs >= 3) break; // something is wrong (login gone, Roblox down): stop instead of hammering
+      }
+      win?.webContents.send('unfriend-progress', i + 1, todo.length);
+      if (i < todo.length - 1) await sleep(1200);
+    }
+    log('info', 'unfriended', done.length, 'failed', failed.length);
+    return { done, failed, skipped: ids.length - todo.length, stopped: done.length + failed.length < todo.length };
+  } catch (e) {
+    log('warn', 'unfriend failed', e);
+    return { error: T(`Roblox nicht erreichbar (${e.message})`, `Can't reach Roblox (${e.message})`), done, failed };
+  } finally { unfriending = false; }
+});
+
 ipcMain.handle('add-ids', async (_e, ids) => {
   if (!Array.isArray(ids) || ids.length > 500 || !ids.every((i) => Number.isInteger(i) && i > 0)) return { error: T('Ungültige Auswahl.', 'Invalid selection.') };
   let users;
