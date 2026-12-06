@@ -35,7 +35,7 @@ async function render() {
   const groups = {};
   for (const u of on) { const k = u.live.type === 2 ? 'g' + (u.live.universeId || u.live.gameName) : 't' + u.live.type; (groups[k] ??= { live: u.live, people: [] }).people.push(u); }
   const list = Object.values(groups).sort((a, b) => order[a.live.type] - order[b.live.type] || b.people.length - a.people.length);
-  document.getElementById('wlist').innerHTML = list.map((g) => {
+  document.getElementById('wlist').innerHTML = rejoinHtml(d, T) + list.map((g) => {
     const srv = g.people.map((u) => u.live.gameId).filter(Boolean);
     const same = g.people.length > 1 && srv.length === g.people.length && new Set(srv).size === 1;
     return `<div class="wgroup">

@@ -673,3 +673,7 @@ body.widget { display: block; overflow: hidden auto; }
 .appear .seg { flex-wrap: wrap; }
 .swatch.custom { position: relative; display: inline-block; cursor: pointer; background: conic-gradient(#e5484d, #fab219, #5fd35f, #129a9a, #3987e5, #8b5cf6, #e0569b, #e5484d); }
 .swatch.custom input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; border: 0; padding: 0; }
+.rejoin { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; padding: 8px 8px 8px 14px; border-radius: var(--radius); background: var(--tint); border: 1px solid var(--tint-line); font-size: 13px; }
+.rejoin small { color: var(--muted); }
+#wlist .rejoin { margin: 0 0 6px; padding: 6px 6px 6px 10px; font-size: 12px; }
+#wlist .rejoin .btn { padding: 3px 10px; font-size: 12px; }

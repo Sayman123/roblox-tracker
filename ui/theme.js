@@ -19,3 +19,16 @@ function applyTheme(st) {
   r.setProperty('--accent', a); r.setProperty('--bar', a); r.setProperty('--on-accent', onAccent(a));
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => applyTheme(themeSettings));
+
+/** "Back to your last server" bar, for the overview and the widget. Hidden while you are on that server, or after 6 h. */
+function rejoinHtml(d, T) {
+  const ls = d.lastServer, me = d.authUser?.id || d.settings.meId;
+  if (!ls || Date.now() - ls.t > 6 * 3600e3) return '';
+  if (d.users.find((u) => u.id === me)?.live?.gameId === ls.gameId) return '';
+  const m = Math.round((Date.now() - ls.t) / 60000);
+  const ago = m < 1 ? T('gerade eben', 'just now') : m < 60 ? T(`vor ${m} Min.`, `${m} min ago`) : T(`vor ${Math.floor(m / 60)} Std.`, `${Math.floor(m / 60)} h ago`);
+  const esc2 = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  return `<div class="rejoin"><span>↩ ${T('Zuletzt in', 'Last in')} <b>${esc2(ls.gameName)}</b> · ${ago}${m > 30 ? ` · <small>${T('Server ist vielleicht schon zu', 'server may be closed by now')}</small>` : ''}</span>
+    <button class="btn primary" data-rejoin>${T('Zurück', 'Rejoin')}</button></div>`;
+}
+document.addEventListener('click', (e) => { if (e.target.closest('[data-rejoin]')) api.rejoin(); });

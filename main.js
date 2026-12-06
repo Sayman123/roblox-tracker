@@ -186,6 +186,7 @@ async function poll() {
       for (let i = state.sessions.length - 1; i >= 0; i--) if (state.sessions[i].userId === p.userId) { lastEnd[p.userId] = state.sessions[i].end; break; }
     }
     const events = L.applyPresence(state, pres, state.gameNames, Date.now());
+    rememberMyServer();
     for (const e of events) {
       if (e.kind === 'online' && !firstPoll && lastEnd[e.userId] && (state.users[e.userId].added || 0) < lastEnd[e.userId]) {
         const d = L.comebackDays(lastEnd[e.userId], Date.now(), state.runDays);
@@ -585,10 +586,22 @@ function createTray() {
   trayMenu();
   tray.on('click', show);
 }
+// own last public server (Roblox only tells the server with the login): for "back to my last server"
+function rememberMyServer() {
+  const l = state.users[meId()]?.live;
+  if (l?.type !== 2 || !l.gameId || !l.joinPlaceId) return;
+  const changed = state.lastServer?.gameId !== l.gameId;
+  state.lastServer = { placeId: l.joinPlaceId, gameId: l.gameId, gameName: l.gameName, universeId: l.universeId, t: Date.now() };
+  if (changed && tray) trayMenu();
+}
+
 function trayMenu() {
+  const ls = state.lastServer && Date.now() - state.lastServer.t < 6 * 3600e3 ? state.lastServer : null;
+  const hm = (t) => new Date(t).toLocaleTimeString(state.settings.lang === 'en' ? 'en-GB' : 'de-DE', { hour: '2-digit', minute: '2-digit' });
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: T('Öffnen', 'Open'), click: show },
     { label: 'Mini-Widget', click: openWidget },
+    ...(ls ? [{ label: T(`↩ Zurück in ${ls.gameName} (zuletzt ${hm(ls.t)})`, `↩ Back to ${ls.gameName} (last ${hm(ls.t)})`).slice(0, 80), click: () => joinServer(ls.placeId, ls.gameId) }] : []),
     { type: 'separator' },
     { label: T('Windows-Benachrichtigungen', 'Windows notifications'), type: 'checkbox', checked: state.settings.winNotify !== false, click: (i) => { state.settings.winNotify = i.checked; save(); push(); } },
     { type: 'separator' },
@@ -709,7 +722,7 @@ ipcMain.handle('state', () => {
   const old = {};
   for (const c of state.changes) if (c.field === 'name' || c.field === 'displayName') (old[c.userId] ??= new Set()).add(c.from);
   const oldNames = (u) => [...(old[u.id] || [])].filter((n) => n && n !== u.name && n !== u.displayName);
-  return { users: Object.values(state.users).map(({ openSession, ...u }) => ({ ...u, oldNames: oldNames(u), lastSeen: seen[u.id] || null, trend: L.activityTrend(recent, u.id, now, u.added) })), lastError: state.lastError, outage: state.outage || null, settings, authUser: state.authUser || null, version: app.getVersion(), update: update ? update.version : null, updateNotes: update?.notes || '', updated: state.updatedNotice?.to === app.getVersion() ? state.updatedNotice : null };
+  return { users: Object.values(state.users).map(({ openSession, ...u }) => ({ ...u, oldNames: oldNames(u), lastSeen: seen[u.id] || null, trend: L.activityTrend(recent, u.id, now, u.added) })), lastError: state.lastError, outage: state.outage || null, settings, authUser: state.authUser || null, lastServer: state.lastServer || null, version: app.getVersion(), update: update ? update.version : null, updateNotes: update?.notes || '', updated: state.updatedNotice?.to === app.getVersion() ? state.updatedNotice : null };
 });
 
 async function doLogin(raw) {
@@ -1473,6 +1486,7 @@ function joinServer(placeId, gameId) {
   return true;
 }
 ipcMain.handle('join-server', (_e, placeId, gameId) => joinServer(placeId, gameId));
+ipcMain.handle('rejoin', () => { const ls = state.lastServer; log('info', 'rejoin last server'); return ls ? joinServer(ls.placeId, ls.gameId) : false; });
 
 ipcMain.handle('open-url', (_e, kind, id) => {
   const n = Number(id);
