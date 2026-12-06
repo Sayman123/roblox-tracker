@@ -71,7 +71,7 @@ async function getGameInfo(universeId) {
   ]);
   const d = g.data[0];
   if (!d) return null;
-  return { name: d.name, playing: d.playing, visits: d.visits, placeId: d.rootPlaceId, icon: icon?.data[0]?.imageUrl || null };
+  return { name: d.name?.trim(), playing: d.playing, visits: d.visits, placeId: d.rootPlaceId, icon: icon?.data[0]?.imageUrl || null };
 }
 
 /** universeId -> icon url */
@@ -120,7 +120,7 @@ async function getGamesBasic(universeIds) {
   const out = [];
   for (const c of chunks(universeIds, 50)) {
     const r = await req(`https://games.roblox.com/v1/games?universeIds=${c.join(',')}`, { noAuth: true }); // no login: original names, not Roblox's machine translation
-    out.push(...r.data.map((g) => ({ universeId: g.id, placeId: g.rootPlaceId, name: g.name, playing: g.playing, updated: g.updated })));
+    out.push(...r.data.map((g) => ({ universeId: g.id, placeId: g.rootPlaceId, name: g.name?.trim(), playing: g.playing, updated: g.updated })));
   }
   return out;
 }
@@ -209,7 +209,7 @@ async function getGameNames(universeIds) {
   const out = {};
   for (const c of chunks(universeIds, 50)) {
     const r = await req(`https://games.roblox.com/v1/games?universeIds=${c.join(',')}`, { noAuth: true }); // no login: original names, not Roblox's machine translation
-    for (const g of r.data) out[g.id] = g.name;
+    for (const g of r.data) out[g.id] = g.name?.trim();
   }
   return out;
 }

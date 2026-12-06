@@ -353,6 +353,7 @@ async function checkProfiles() {
     const pick = Array.from({ length: Math.min(AVATARS_PER_ROUND, ids.length) }, (_, i) => ids[(avatarCursor + i) % ids.length]);
     avatarCursor = (avatarCursor + pick.length) % ids.length;
     const [avatars, bios] = await Promise.all([R.getAvatars(pick).catch(() => ({})), R.getBios(pick).catch(() => ({}))]);
+    if (pick.length && !Object.keys(bios).length) log('warn', 'bio check got nothing for', pick.length, 'people'); // failures are skipped per person, so say it once
     const labels = { name: T('Benutzername', 'username'), displayName: T('Anzeigename', 'display name'), avatar: 'Avatar', bio: T('Beschreibung', 'bio') };
     const freshById = new Map(users.map((x) => [x.id, x]));
     for (const u of Object.values(state.users)) {
