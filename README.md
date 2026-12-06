@@ -9,7 +9,10 @@ The app runs quietly next to the clock in the taskbar and checks every minute wh
 ## ⬇️ Install
 
 1. Under [Releases](https://github.com/Sayman123/roblox-tracker/releases/latest), download **`Roblox-Tracker-Setup-….exe`** and run it.
-2. Windows warns on the first start because the app isn't signed: **"More info" → "Run anyway"**.
+2. Windows may warn you, because the app has no paid signature and Microsoft doesn't know it yet. Only do this for the file from this releases page:
+   - **Browser says "not commonly downloaded"**: Edge: **⋯ → "Keep" → "Show more" → "Keep anyway"**. Chrome: **"Keep"** / **"Download anyway"**.
+   - **Blue window "Windows protected your PC"**: **"More info" → "Run anyway"**.
+   - **The file is gone / Defender reports a threat** (false alarm): open **Windows Security → Virus & threat protection → Protection history**, click the entry → **Actions → Restore** (or "Allow on device"), then start the file again.
 3. Done. After that you install new versions right in the app with **"Update now"**.
 
 ## ✨ What the app does
@@ -56,7 +59,10 @@ Die App läuft leise neben der Uhr in der Taskleiste und prüft jede Minute, wer
 ### ⬇️ Installieren
 
 1. Unter [Releases](https://github.com/Sayman123/roblox-tracker/releases/latest) die Datei **`Roblox-Tracker-Setup-….exe`** herunterladen und starten.
-2. Windows warnt beim ersten Start, weil die App nicht signiert ist: **„Weitere Informationen“ → „Trotzdem ausführen“**.
+2. Windows warnt eventuell, weil die App keine kostenpflichtige Signatur hat und Microsoft sie noch nicht kennt. Mach das nur bei der Datei von dieser Release-Seite:
+   - **Browser sagt „wird nicht häufig heruntergeladen“**: Edge: **⋯ → „Behalten“ → „Mehr anzeigen“ → „Trotzdem behalten“**. Chrome: **„Behalten“** / **„Trotzdem herunterladen“**.
+   - **Blaues Fenster „Der Computer wurde durch Windows geschützt“**: **„Weitere Informationen“ → „Trotzdem ausführen“**.
+   - **Die Datei ist weg / Defender meldet eine Bedrohung** (Fehlalarm): **Windows-Sicherheit → Viren- & Bedrohungsschutz → Schutzverlauf** öffnen, den Eintrag anklicken → **Aktionen → Wiederherstellen** (oder „Auf Gerät zulassen“), dann die Datei nochmal starten.
 3. Fertig. Neue Versionen installierst du danach direkt in der App mit **„Jetzt updaten“**.
 
 ### ✨ Was die App kann
