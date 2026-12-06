@@ -98,6 +98,7 @@ document.addEventListener('click', (e) => {
 // ---------- Refresh ----------
 async function refresh() {
   data = await api.state();
+  applyTheme(data.settings);
   applyLang();
   renderList();
   updateTray();

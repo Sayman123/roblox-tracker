@@ -318,7 +318,7 @@ async function renderFriends(main, err) {
 api.onUnfriendProgress((n, total) => { const m = $('#fMsg'); if (m && view.sel === 'friends') m.textContent = T(`Entferne… ${n} von ${total}`, `Removing… ${n} of ${total}`); });
 
 // ---------- Beste Online-Zeit ----------
-const RAMP = ['#262624', '#184f95', '#1c5cab', '#2a78d6', '#5598e7', '#86b6ef', '#cde2fb']; // sequential blue, dark mode
+const RAMP = ['var(--surface-2)', '#184f95', '#1c5cab', '#2a78d6', '#5598e7', '#86b6ef', '#cde2fb']; // sequential blue, dark mode
 async function renderBest(main, err) {
   const b = await api.bestTime();
   if (view.sel !== 'best') return;

@@ -2,7 +2,7 @@
 
 **A Windows desktop app that keeps an eye out for you:** which of your Roblox people are online right now, what they play, for how long and with whom? Plus stats, a server finder and a market for limiteds.
 
-The app runs quietly next to the clock in the taskbar and checks every minute who is online. Available in **English and German** (Settings → Language).
+The app runs quietly next to the clock in the taskbar and checks every minute who is online. Available in **English and German** (Settings → Language), with a dark or light theme and your own accent colour.
 
 <img src="https://raw.githubusercontent.com/Sayman123/roblox-tracker/main/docs/overview.png" alt="Overview: who is online and what they play">
 
@@ -54,7 +54,7 @@ The app runs quietly next to the clock in the taskbar and checks every minute wh
 
 **Desktop-App für Windows, die für dich mitschaut:** Wer von deinen Roblox-Leuten ist gerade online, was spielen sie, wie lange und mit wem? Dazu Statistiken, ein Server-Finder und ein Markt für Limiteds.
 
-Die App läuft leise neben der Uhr in der Taskleiste und prüft jede Minute, wer online ist. Es gibt sie auf **Deutsch und Englisch** (Einstellungen → Sprache).
+Die App läuft leise neben der Uhr in der Taskleiste und prüft jede Minute, wer online ist. Es gibt sie auf **Deutsch und Englisch** (Einstellungen → Sprache), mit dunklem oder hellem Theme und eigener Akzentfarbe.
 
 ### ⬇️ Installieren
 

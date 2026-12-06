@@ -10,6 +10,14 @@ function renderSettings(main, err) {
       <div class="seg" style="margin:0">${[['en', '🇬🇧 English'], ['de', '🇩🇪 Deutsch']].map(([k, t]) => `<button data-lang="${k}" class="${(st.lang || 'de') === k ? 'active' : ''}">${t}</button>`).join('')}</div>
     </div>
     <div class="card">
+      <h2>${T('Aussehen', 'Appearance')}</h2>
+      <div class="appear">
+        <div class="seg" style="margin:0">${[['dark', T('🌙 Dunkel', '🌙 Dark')], ['light', T('☀️ Hell', '☀️ Light')], ['system', T('💻 Wie Windows', '💻 Like Windows')]].map(([k, t]) => `<button data-theme-set="${k}" class="${(st.theme || 'dark') === k ? 'active' : ''}">${t}</button>`).join('')}</div>
+        <div class="swatches" role="radiogroup" aria-label="${T('Akzentfarbe', 'Accent colour')}">${Object.entries(ACCENTS).map(([k, c]) => `<button class="swatch ${(st.accent || 'blue') === k ? 'on' : ''}" data-accent="${k}" role="radio" aria-checked="${(st.accent || 'blue') === k}" style="background:${c}" data-tip="${({ blue: T('Blau', 'Blue'), purple: T('Lila', 'Purple'), pink: 'Pink', teal: T('Türkis', 'Teal'), red: T('Rot', 'Red') })[k]}"></button>`).join('')}</div>
+      </div>
+      <div class="hint" style="margin-top:8px">${T('Die Akzentfarbe gilt für Knöpfe, Tabs und Diagramme. Die Status-Farben (online blau, im Spiel grün, Studio orange) bleiben immer gleich.', 'The accent colour is used for buttons, tabs and charts. The status colours (online blue, in game green, Studio orange) always stay the same.')}</div>
+    </div>
+    <div class="card">
       <h2>${T('Benachrichtigungen', 'Notifications')}</h2>
       <div class="opts">
         ${opt('winNotify', st.winNotify !== false, T('Windows-Benachrichtigungen anzeigen', 'Show Windows notifications'), T('Hauptschalter für alle Pop-ups unten rechts. Auch per Rechtsklick auf das Symbol neben der Uhr.', 'Main switch for all pop-ups in the bottom right. Also via right-click on the icon next to the clock.'))}
@@ -110,6 +118,9 @@ function renderSettings(main, err) {
         <button class="btn" id="recapNow" ${st.webhook ? '' : 'disabled'}>${T('Rückblick jetzt senden', 'Send recap now')}</button>
       </div>
     </div>`;
+  const look = async (s) => { Object.assign(data.settings, s); applyTheme(data.settings); await api.setSettings(s); renderSettings(main, err); };
+  main.querySelectorAll('[data-theme-set]').forEach((b) => b.addEventListener('click', () => look({ theme: b.dataset.themeSet })));
+  main.querySelectorAll('[data-accent]').forEach((b) => b.addEventListener('click', () => look({ accent: b.dataset.accent })));
   main.querySelectorAll('[data-lang]').forEach((b) => b.addEventListener('click', async () => {
     await api.setSettings({ lang: b.dataset.lang });
     data = await api.state();

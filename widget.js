@@ -6,6 +6,7 @@ const icons = {}; // universeId -> url
 async function render() {
   const [d, ev] = await Promise.all([api.state(), api.widgetEvents()]);
   const T = (de, en) => (d.settings.lang === 'en' ? en : de);
+  applyTheme(d.settings);
   const compact = !!d.settings.widgetCompact;
   const since = (t) => { const m = Math.max(0, Math.round((Date.now() - t) / 60000)); return m < 60 ? `${m} ${T('Min.', 'min')}` : `${Math.floor(m / 60)} ${T('Std.', 'h')}${m % 60 ? ` ${m % 60}` : ''}`; };
   const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? T('gerade', 'now') : m < 60 ? T(`vor ${m} Min.`, `${m} min ago`) : T(`vor ${Math.floor(m / 60)} Std.`, `${Math.floor(m / 60)} h ago`); };

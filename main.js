@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, nativeImage, shell, safeStorage, session, clipboard, powerMonitor, dialog } = require('electron');
+const { nativeTheme, app, BrowserWindow, Tray, Menu, Notification, ipcMain, nativeImage, shell, safeStorage, session, clipboard, powerMonitor, dialog } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const R = require('./roblox');
@@ -569,7 +569,7 @@ const icon = (size) => iconImg.resize({ width: size, height: size, quality: 'bes
 function createWindow(hidden) {
   win = new BrowserWindow({
     width: 1180, height: 780, minWidth: 900, minHeight: 600, show: !hidden,
-    backgroundColor: '#121211', icon: icon(64), title: 'Roblox Tracker', autoHideMenuBar: true,
+    backgroundColor: winBg(), icon: icon(64), title: 'Roblox Tracker', autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   win.loadFile(path.join(__dirname, 'index.html'));
@@ -605,12 +605,14 @@ function applyAutostart() {
   });
 }
 
+const winBg = () => (state.settings.theme === 'light' || (state.settings.theme === 'system' && !nativeTheme.shouldUseDarkColors) ? '#f4f4f1' : '#121211');
+
 function openWidget() {
   if (widget && !widget.isDestroyed()) { widget.show(); widget.focus(); return; }
   const b = state.settings.widgetBounds;
   widget = new BrowserWindow({
     width: b?.width || 300, height: b?.height || 420, x: b?.x, y: b?.y, minWidth: 150, minHeight: 90,
-    alwaysOnTop: state.settings.widgetPin !== false, backgroundColor: '#121211', icon: icon(64),
+    alwaysOnTop: state.settings.widgetPin !== false, backgroundColor: winBg(), icon: icon(64),
     title: 'Roblox Tracker – Online', autoHideMenuBar: true, skipTaskbar: false,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
@@ -905,6 +907,9 @@ ipcMain.handle('set-settings', (_e, s) => {
     state.settings.webhook = w;
   }
   if ('lang' in s) { state.settings.lang = s.lang === 'en' ? 'en' : 'de'; if (tray) trayMenu(); }
+  if (['dark', 'light', 'system'].includes(s.theme)) state.settings.theme = s.theme;
+  if (['blue', 'purple', 'pink', 'teal', 'red'].includes(s.accent)) state.settings.accent = s.accent;
+  if ('theme' in s || 'accent' in s) push(); // the widget follows
   if ('together' in s) state.settings.together = !!s.together;
   if ('recap' in s) state.settings.recap = !!s.recap;
   for (const k of ['winNotify', 'discordNotify', 'onceDaily', 'gameUpdates', 'itemAlerts', 'badges', 'newGames', 'comeback', 'myFriends']) if (k in s) state.settings[k] = !!s[k];
