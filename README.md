@@ -19,7 +19,7 @@ The app runs quietly next to the clock in the taskbar and checks every minute wh
 | 🟢 **Live status** | Who is online, in game or in Roblox Studio, since when and in which game. People in groups, with favourites. |
 | 🔔 **Alerts** | Windows notifications and optionally Discord when someone comes online, starts a game, plays together with others or earns a badge. At most once a day per person, everything can be switched off. |
 | 📊 **Stats** | Playtime per day and game, timeline, records and streaks, week heatmap, friends and follower history, prediction of when someone comes online. |
-| 👤 **Profiles** | Avatar history with pictures, name changes, groups, own games, inventory with limiteds, mutual friends. |
+| 👤 **Profiles** | Avatar history with pictures, name and bio changes, groups, own games, inventory with limiteds, mutual friends. |
 | 🗓️ **My week** | Your own playtime per week and which games you played the most. |
 | 🕹️ **Games & server finder** | What your people play, game updates, and a server finder that picks the server with the best ping and enough room. |
 | 💎 **Market** | Your limiteds with value and RAP, price drops, cheap offers, new items in the catalog and a watchlist with price alarm. Hints only, no buying advice. |
@@ -66,7 +66,7 @@ Die App läuft leise neben der Uhr in der Taskleiste und prüft jede Minute, wer
 | 🟢 **Live-Status** | Wer ist online, im Spiel oder in Roblox Studio, seit wann und in welchem Spiel. Personen in Gruppen, mit Favoriten. |
 | 🔔 **Meldungen** | Windows-Meldungen und auf Wunsch Discord, wenn jemand online kommt, ein Spiel startet, mit anderen zusammen spielt oder ein Badge holt. Höchstens einmal am Tag pro Person, alles einzeln abschaltbar. |
 | 📊 **Statistiken** | Spielzeit pro Tag und Spiel, Zeitleiste, Rekorde und Serien, Wochen-Heatmap, Freunde- und Follower-Verlauf, Vorhersage, wann jemand online kommt. |
-| 👤 **Profile** | Avatar-Verlauf mit Bildern, Namensänderungen, Gruppen, eigene Spiele, Inventar mit Limiteds, gemeinsame Freunde. |
+| 👤 **Profile** | Avatar-Verlauf mit Bildern, Namens- und Beschreibungsänderungen, Gruppen, eigene Spiele, Inventar mit Limiteds, gemeinsame Freunde. |
 | 🗓️ **Meine Woche** | Deine eigene Spielzeit pro Woche und welche Spiele du am meisten gespielt hast. |
 | 🕹️ **Spiele & Server-Finder** | Was deine Leute spielen, Spiel-Updates, und ein Server-Finder, der dir den Server mit dem besten Ping und genug Platz sucht. |
 | 💎 **Markt** | Deine Limiteds mit Wert und RAP, Preisstürze, günstige Angebote, neue Items im Katalog und eine Merkliste mit Preis-Alarm. Nur Hinweise, keine Kaufempfehlung. |

@@ -94,6 +94,16 @@ async function getAvatars(ids) {
   return out;
 }
 
+/** id -> profile description ("About"); the batch user endpoint leaves it out, people that fail are skipped */
+async function getBios(ids) {
+  const out = {};
+  for (const c of chunks(ids, 5)) {
+    const res = await Promise.allSettled(c.map((id) => req(`https://users.roblox.com/v1/users/${id}`)));
+    res.forEach((x, i) => { if (x.status === 'fulfilled' && typeof x.value?.description === 'string') out[c[i]] = x.value.description.trim(); });
+  }
+  return out;
+}
+
 /** Game search by name -> [{universeId, placeId, name, playing}] */
 async function searchGames(query) {
   const r = await req(`https://apis.roblox.com/search-api/omni-search?searchQuery=${encodeURIComponent(query)}&sessionId=roblox-tracker&pageType=all`);
@@ -362,4 +372,4 @@ async function getSocialCounts(id) {
   return { friends: f.count, followers: fo.count };
 }
 
-module.exports = { unfriend, getUserBadges, getUserBadgeIds, getBadge, getBadgeIcons, getSocialCounts, getResaleData, getClassicCollectibleIds, getRolimons, getCatalogDetails, searchNewCollectibles, getAssetThumbs, searchGames, getServers, getGamesBasic, getAvatars, getGameIcons, setAuth, getAuthUser, getFriendIds, findUsers, getGameInfo, getPresence, getUsers, getThumbs, getGameNames, getProfile, getCollectibles };
+module.exports = { getBios, unfriend, getUserBadges, getUserBadgeIds, getBadge, getBadgeIcons, getSocialCounts, getResaleData, getClassicCollectibleIds, getRolimons, getCatalogDetails, searchNewCollectibles, getAssetThumbs, searchGames, getServers, getGamesBasic, getAvatars, getGameIcons, setAuth, getAuthUser, getFriendIds, findUsers, getGameInfo, getPresence, getUsers, getThumbs, getGameNames, getProfile, getCollectibles };

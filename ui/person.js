@@ -339,12 +339,13 @@ function valueChart(h) {
 
 // ---------- Änderungen ----------
 function changesHtml(list) {
-  const lbl = T({ name: 'Benutzername', displayName: 'Anzeigename', avatar: 'Avatar' }, { name: 'Username', displayName: 'Display name', avatar: 'Avatar' });
+  const lbl = T({ name: 'Benutzername', displayName: 'Anzeigename', avatar: 'Avatar', bio: 'Beschreibung' }, { name: 'Username', displayName: 'Display name', avatar: 'Avatar', bio: 'Bio' });
   const gone = `<span class="gone" data-tip="${T('Bild bei Roblox abgelaufen', 'Picture expired on Roblox')}">?</span>`;
-  if (!list.length) return `<div class="card"><div class="none">${T('Noch keine Änderungen bemerkt. Die App prüft Name und Anzeigename alle 15 Minuten, den Avatar (getragene Items) jede Stunde.', 'No changes noticed yet. The app checks the name and display name every 15 minutes, the avatar (worn items) every hour.')}</div></div>`;
+  if (!list.length) return `<div class="card"><div class="none">${T('Noch keine Änderungen bemerkt. Die App prüft Name und Anzeigename alle 15 Minuten, den Avatar (getragene Items) und die Beschreibung jede Stunde.', 'No changes noticed yet. The app checks the name and display name every 15 minutes, the avatar (worn items) and bio every hour.')}</div></div>`;
   return `<div class="card">${list.map((c) => `<div class="change"><div class="when">${fmtDate(c.time)} ${fmtTime(c.time)}</div>
     <div><b>${lbl[c.field]}</b> ${T('geändert', 'changed')}</div>
     ${c.field === 'avatar'
       ? `${c.from ? `<img src="${esc(c.from)}" alt="${T('vorher', 'before')}">` : gone} → ${c.to ? `<img src="${esc(c.to)}" alt="${T('nachher', 'after')}">` : gone}`
+      : c.field === 'bio' ? `<div class="bio"><div class="old">${esc(c.from) || `<i>${T('leer', 'empty')}</i>`}</div><div>${esc(c.to) || `<i>${T('leer', 'empty')}</i>`}</div></div>`
       : `<span>${esc(c.from)} → <b>${esc(c.to)}</b></span>`}</div>`).join('')}</div>`;
 }

@@ -352,8 +352,8 @@ async function checkProfiles() {
     ]);
     const pick = Array.from({ length: Math.min(AVATARS_PER_ROUND, ids.length) }, (_, i) => ids[(avatarCursor + i) % ids.length]);
     avatarCursor = (avatarCursor + pick.length) % ids.length;
-    const avatars = await R.getAvatars(pick).catch(() => ({}));
-    const labels = { name: T('Benutzername', 'username'), displayName: T('Anzeigename', 'display name'), avatar: 'Avatar' };
+    const [avatars, bios] = await Promise.all([R.getAvatars(pick).catch(() => ({})), R.getBios(pick).catch(() => ({}))]);
+    const labels = { name: T('Benutzername', 'username'), displayName: T('Anzeigename', 'display name'), avatar: 'Avatar', bio: T('Beschreibung', 'bio') };
     const freshById = new Map(users.map((x) => [x.id, x]));
     for (const u of Object.values(state.users)) {
       const fresh = freshById.get(u.id);
@@ -366,6 +366,10 @@ async function checkProfiles() {
       const merge = prev && Date.now() - prev.time < 6 * 3600e3;
       // remember the local gallery pictures for before/after: Roblox image links expire after ~30 days
       if (avatarChanged && !merge) diff.push({ field: 'avatar', from: u.avatarUrl, to: newUrl, fromFile: state.avatarHistory?.[u.id]?.at(-1)?.file || null });
+      if (u.id in bios) {
+        if (typeof u.bio === 'string' && bios[u.id] !== u.bio) diff.push({ field: 'bio', from: u.bio, to: bios[u.id] }); // first look only remembers
+        u.bio = bios[u.id];
+      }
       for (const d of diff) state.changes.push({ userId: u.id, time: Date.now(), ...d });
       if (avatarChanged) {
         const entry = merge ? prev : state.changes.at(-1);

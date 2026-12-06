@@ -17,8 +17,8 @@ function eventText(e) {
     case 'myFriends': return [e.removed?.length && T(`nicht mehr dabei: ${e.removed.map(esc).join(', ')}`, `gone: ${e.removed.map(esc).join(', ')}`),
       e.added?.length && T(`neu: ${e.added.map(esc).join(', ')}`, `new: ${e.added.map(esc).join(', ')}`)].filter(Boolean).join(' · ');
     case 'outage': return T(`Roblox hatte eine Störung (ab ${fmtTime(e.since)})`, `Roblox had an outage (from ${fmtTime(e.since)})`);
-    case 'profile': return T(`hat ${e.fields.map((f) => ({ name: 'den Benutzernamen', displayName: 'den Anzeigenamen', avatar: 'den Avatar' })[f]).join(' und ')} geändert`,
-      `changed their ${e.fields.map((f) => ({ name: 'username', displayName: 'display name', avatar: 'avatar' })[f]).join(' and ')}`);
+    case 'profile': return T(`hat ${e.fields.map((f) => ({ name: 'den Benutzernamen', displayName: 'den Anzeigenamen', avatar: 'den Avatar', bio: 'die Beschreibung' })[f]).join(' und ')} geändert`,
+      `changed their ${e.fields.map((f) => ({ name: 'username', displayName: 'display name', avatar: 'avatar', bio: 'bio' })[f]).join(' and ')}`);
     default: return '';
   }
 }
