@@ -25,6 +25,8 @@ contextBridge.exposeInMainWorld('api', {
   setTray: call('set-tray'),
   openWidget: call('open-widget'),
   widgetPin: call('widget-pin'),
+  widgetCompact: call('widget-compact'),
+  widgetEvents: call('widget-events'),
   focusUser: call('focus-user'),
   sendRecap: call('send-recap'),
   setMe: call('set-me'),

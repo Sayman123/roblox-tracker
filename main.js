@@ -609,7 +609,7 @@ function openWidget() {
   if (widget && !widget.isDestroyed()) { widget.show(); widget.focus(); return; }
   const b = state.settings.widgetBounds;
   widget = new BrowserWindow({
-    width: b?.width || 300, height: b?.height || 420, x: b?.x, y: b?.y, minWidth: 220, minHeight: 160,
+    width: b?.width || 300, height: b?.height || 420, x: b?.x, y: b?.y, minWidth: 150, minHeight: 90,
     alwaysOnTop: state.settings.widgetPin !== false, backgroundColor: '#121211', icon: icon(64),
     title: 'Roblox Tracker – Online', autoHideMenuBar: true, skipTaskbar: false,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
@@ -1358,6 +1358,32 @@ ipcMain.handle('widget-pin', (_e, pin) => {
   state.settings.widgetPin = !!pin;
   widget?.setAlwaysOnTop(!!pin);
   save();
+});
+// compact = a strip of pictures: shrink the window, and give the list its old height back afterwards
+ipcMain.handle('widget-compact', (_e, on) => {
+  state.settings.widgetCompact = !!on;
+  if (widget && !widget.isDestroyed()) {
+    const [w, h] = widget.getSize();
+    if (on) { state.settings.widgetListHeight = h; widget.setSize(w, 150); } else widget.setSize(w, Math.max(state.settings.widgetListHeight || 420, 200));
+  }
+  save();
+});
+// last few events as plain text for the widget ticker
+ipcMain.handle('widget-events', () => {
+  const nm = (id) => state.users[id]?.displayName;
+  const text = (e) => {
+    switch (e.kind) {
+      case 'online': return nm(e.userId) && (e.type === 2 && e.gameName ? T(`${nm(e.userId)} ist online · ${e.gameName}`, `${nm(e.userId)} is online · ${e.gameName}`) : T(`${nm(e.userId)} ist online`, `${nm(e.userId)} is online`));
+      case 'game': return nm(e.userId) && T(`${nm(e.userId)} spielt ${e.gameName}`, `${nm(e.userId)} plays ${e.gameName}`);
+      case 'together': { const n = (e.ids || []).map(nm).filter(Boolean); return n.length > 1 && T(`${n.join(' & ')} zusammen in ${e.gameName}`, `${n.join(' & ')} together in ${e.gameName}`); }
+      case 'update': return `🆕 Update: ${e.gameName}`;
+      case 'badge': return nm(e.userId) && `${nm(e.userId)} 🏅 ${e.badge}`;
+      default: return null;
+    }
+  };
+  const out = [];
+  for (let i = (state.events || []).length - 1; i >= 0 && out.length < 3; i--) { const t = text(state.events[i]); if (t) out.push({ t: state.events[i].t, text: t }); }
+  return out;
 });
 ipcMain.handle('focus-user', (_e, id) => { show(); win.webContents.send('select', Number(id)); });
 ipcMain.handle('send-recap', () => sendRecap());
