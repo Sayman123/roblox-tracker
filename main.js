@@ -1019,7 +1019,7 @@ ipcMain.handle('best-time', () => {
   const now = Date.now(), from = L.addDays(startOfDay(now), -13);
   const ids = Object.keys(state.users).map(Number);
   const recent = state.sessions.filter((s) => s.end > from); // 14 days instead of the whole year, once
-  const all = ids.map((id) => ({ id, name: state.users[id].displayName, hours: L.hourProfile(recent, [id], from, now) }));
+  const all = ids.map((id) => ({ id, name: state.users[id].displayName, avatarUrl: state.users[id].avatarUrl, hours: L.hourProfile(recent, [id], from, now) }));
   const sum = (p) => p.hours.reduce((a, v) => a + v, 0);
   // only people who were online in these 14 days; most active first
   const people = all.filter((p) => sum(p) > 0).sort((a, b) => sum(b) - sum(a));

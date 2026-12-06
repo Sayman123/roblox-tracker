@@ -325,6 +325,13 @@ async function renderBest(main, err) {
   let best = -1, bestH = 0;
   for (let h = 0; h < 24; h++) { const v = b.all[h] + b.all[(h + 1) % 24] + b.all[(h + 2) % 24]; if (v > best) { best = v; bestH = h; } }
   const max = Math.max(...b.people.flatMap((p) => p.hours), 0.0001);
+  // each person's best 3-hour window; "by time" starts the day at 6:00 so night owls come last
+  const peakOf = (h3) => { let bi = 0, bv = -1; for (let h = 0; h < 24; h++) { const v = h3[h] + h3[(h + 1) % 24] + h3[(h + 2) % 24]; if (v > bv) { bv = v; bi = h; } } return bi; };
+  const win = (h) => T(`${h}–${(h + 3) % 24} Uhr`, `${String(h).padStart(2, '0')}–${String((h + 3) % 24).padStart(2, '0')}h`);
+  const sort = view.bestSort || 'time', LIMIT = 15, nowH = new Date().getHours();
+  const people = b.people.map((p) => ({ ...p, peak: peakOf(p.hours) })); // most active first (from main)
+  const shown = view.bestAll ? people.slice() : people.slice(0, LIMIT); // short list = the most active, in either order
+  if (sort === 'time') shown.sort((p, q) => (p.peak - 6 + 24) % 24 - (q.peak - 6 + 24) % 24);
   const cell = (v) => RAMP[v <= 0 ? 0 : Math.min(RAMP.length - 1, 1 + Math.floor((v / max) * (RAMP.length - 1.001)))];
   main.innerHTML = err + `
     <h1 style="margin:0 0 4px;font-size:22px">${T('Beste Online-Zeit', 'Best online time')}</h1>
@@ -336,11 +343,17 @@ async function renderBest(main, err) {
       ${columnsHtml(b.all, (v, h) => `${hourRange(h)}: Ø ${v.toLocaleString(LOC(), { maximumFractionDigits: 1 })} ${T('Personen online', 'people online')}`)}
     </div>
     ${b.people.length ? `<div class="card">
-      <h2>${T('Pro Person', 'Per person')}</h2>
-      <div class="hint">${T('Je heller das Feld, desto öfter ist die Person zu dieser Uhrzeit online. Die Aktivsten stehen oben.', 'The brighter the cell, the more often the person is online at that hour. The most active are on top.')}${b.hidden ? ' ' + T(`${b.hidden} ${b.hidden === 1 ? 'Person war' : 'Personen waren'} in den letzten 14 Tagen nie online und ${b.hidden === 1 ? 'ist' : 'sind'} ausgeblendet.`, `${pplTxt(b.hidden)} ${b.hidden === 1 ? 'was' : 'were'} never online in the last 14 days and ${b.hidden === 1 ? 'is' : 'are'} hidden.`) : ''}</div>
-      <div class="heat">
-        <div></div>${Array.from({ length: 24 }, (_, h) => `<div class="hh">${h % 3 === 0 ? h : ''}</div>`).join('')}
-        ${b.people.map((p) => `<div class="who">${esc(p.name)}</div>${p.hours.map((v, h) => `<div class="cell" style="background:${cell(v)}" data-tip="${esc(`${p.name}, ${hourRange(h)}: Ø ${Math.round(v * 60)} ${T('Min. online', 'min online')}`)}"></div>`).join('')}`).join('')}
+      <div class="bhead">
+        <h2>${T('Pro Person', 'Per person')}</h2>
+        <div class="seg">${[['time', T('Nach Uhrzeit', 'By time')], ['active', T('Am aktivsten', 'Most active')]].map(([k, t]) => `<button data-bsort="${k}" class="${sort === k ? 'active' : ''}">${t}</button>`).join('')}</div>
       </div>
+      <div class="hint">${T('Je heller, desto öfter ist die Person zu der Uhrzeit online. Rechts die Zeit, zu der sie meistens da ist. Der Rahmen markiert die aktuelle Stunde.', 'The brighter, the more often the person is online at that hour. On the right the time they are usually around. The outline marks the current hour.')}${b.hidden ? ' ' + T(`${b.hidden} ${b.hidden === 1 ? 'Person war' : 'Personen waren'} in den letzten 14 Tagen nie online und ${b.hidden === 1 ? 'ist' : 'sind'} ausgeblendet.`, `${pplTxt(b.hidden)} ${b.hidden === 1 ? 'was' : 'were'} never online in the last 14 days and ${b.hidden === 1 ? 'is' : 'are'} hidden.`) : ''}</div>
+      <div class="bheat">
+        <div></div>${Array.from({ length: 24 }, (_, h) => `<div class="hh ${h === nowH ? 'now' : ''}">${h % 3 === 0 ? h : ''}</div>`).join('')}<div></div>
+        ${shown.map((p) => `<button class="who" data-person="${p.id}">${p.avatarUrl ? `<img src="${esc(p.avatarUrl)}" alt="">` : '<span class="ph"></span>'}<span>${esc(p.name)}</span></button>${p.hours.map((v, h) => `<div class="cell ${h === nowH ? 'now' : ''}" style="background:${cell(v)}" data-tip="${esc(`${p.name}, ${hourRange(h)}: Ø ${Math.round(v * 60)} ${T('Min. online', 'min online')}`)}"></div>`).join('')}<div class="usual">${T('meist', 'usually')} ${win(p.peak)}</div>`).join('')}
+      </div>
+      ${people.length > LIMIT ? `<button class="btn" id="bMore" style="margin-top:12px">${view.bestAll ? T('Weniger anzeigen', 'Show less') : T(`Alle ${people.length} anzeigen`, `Show all ${people.length}`)}</button>` : ''}
     </div>` : ''}`;
+  main.querySelectorAll('[data-bsort]').forEach((x) => x.addEventListener('click', () => { view.bestSort = x.dataset.bsort; renderBest(main, err); }));
+  $('#bMore')?.addEventListener('click', () => { view.bestAll = !view.bestAll; renderBest(main, err); });
 }
