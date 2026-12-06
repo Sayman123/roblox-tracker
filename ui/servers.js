@@ -58,7 +58,8 @@ async function renderServers(main, err) {
             <div class="sh">#</div><div class="sh">${T('Qualität', 'Quality')}</div><div class="sh num">Ping</div><div class="sh num">FPS</div><div class="sh">${T('Spieler', 'Players')}</div><div class="sh">${T('Freunde', 'Friends')}</div><div></div>
             ${d.servers.slice(0, 40).map(serverRow).join('')}
           </div>` : d && !d.error && !srv.loading ? `<div class="none">${T('Gerade kein freier Server gefunden.', 'No free server found right now.')}</div>` : ''}
-      </div>` : `<div class="card" style="margin-top:16px"><div class="none">${T('Wähle oben ein Spiel aus.', 'Pick a game above.')}</div></div>`}`;
+      </div>` : `<div class="card" style="margin-top:16px"><div class="none">${T('Wähle oben ein Spiel aus.', 'Pick a game above.')}</div></div>`}
+    ${rejoinHtml(data, T).replace('class="rejoin"', 'class="rejoin" style="margin-top:16px"')}`;
 
   $('#gsearch').addEventListener('submit', async (e) => {
     e.preventDefault();

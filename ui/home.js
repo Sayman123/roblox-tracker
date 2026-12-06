@@ -41,7 +41,6 @@ async function renderHome(main, err) {
   main.innerHTML = err + `
     <h1 style="margin:0 0 2px;font-size:22px">${T('Übersicht', 'Overview')}</h1>
     <div class="hint" style="color:var(--muted);margin-bottom:14px">${today}</div>
-    ${rejoinHtml(data, T)}
     <div class="tiles">
       <div class="tile"><div class="k">${T('Gerade online', 'Online now')}</div><div class="v">${h.online.length} <small class="of">${T('von', 'of')} ${h.total}</small></div></div>
       <div class="tile"><div class="k">${T('Davon im Spiel', 'Of those in game')}</div><div class="v">${inGame}</div></div>
