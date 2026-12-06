@@ -15,7 +15,7 @@ function personBtn(u) {
 function renderList() {
   const q = search.toLowerCase();
   const users = data.users
-    .filter((u) => !q || u.displayName.toLowerCase().includes(q) || u.name.toLowerCase().includes(q))
+    .filter((u) => !q || u.displayName.toLowerCase().includes(q) || u.name.toLowerCase().includes(q) || u.oldNames?.some((n) => n.toLowerCase().includes(q)))
     .sort((a, b) => (b.fav ? 1 : 0) - (a.fav ? 1 : 0)
       || (!a.live?.type && !b.live?.type ? (b.lastSeen || 0) - (a.lastSeen || 0) : 0) // offline: recently seen first
       || a.displayName.localeCompare(b.displayName));

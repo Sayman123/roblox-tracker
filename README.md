@@ -24,7 +24,7 @@ The app runs quietly next to the clock in the taskbar and checks every minute wh
 | 🕹️ **Games & server finder** | What your people play, game updates, and a server finder that picks the server with the best ping and enough room. |
 | 💎 **Market** | Your limiteds with value and RAP, price drops, cheap offers, new items in the catalog and a watchlist with price alarm. Hints only, no buying advice. |
 | 🕸️ **Friend circle** | Who plays with whom, shown as a network. Plus the best time to catch everyone online. |
-| 👥 **Friends list** | Import your Roblox friends with one click, or tick several and remove them on Roblox at once. |
+| 👥 **Friends list** | Import your Roblox friends with one click, or tick several and remove them on Roblox at once (with a filter for people not seen in weeks). Get an alert when someone is no longer in your friends list. |
 | 🛡️ **Safe & private** | Daily backups, export as Excel file, detection of Roblox outages. |
 
 ## 📸 Screenshots
@@ -71,7 +71,7 @@ Die App läuft leise neben der Uhr in der Taskleiste und prüft jede Minute, wer
 | 🕹️ **Spiele & Server-Finder** | Was deine Leute spielen, Spiel-Updates, und ein Server-Finder, der dir den Server mit dem besten Ping und genug Platz sucht. |
 | 💎 **Markt** | Deine Limiteds mit Wert und RAP, Preisstürze, günstige Angebote, neue Items im Katalog und eine Merkliste mit Preis-Alarm. Nur Hinweise, keine Kaufempfehlung. |
 | 🕸️ **Freundeskreis** | Wer spielt mit wem: als Netz dargestellt. Dazu die beste Uhrzeit, um alle online zu erwischen. |
-| 👥 **Freundesliste** | Roblox-Freunde mit einem Klick importieren, oder mehrere abhaken und auf einmal auf Roblox entfernen. |
+| 👥 **Freundesliste** | Roblox-Freunde mit einem Klick importieren, oder mehrere abhaken und auf einmal auf Roblox entfernen (mit Filter für Leute, die seit Wochen nicht online waren). Meldung, wenn jemand nicht mehr in deiner Freundesliste ist. |
 | 🛡️ **Sicher & privat** | Backups jeden Tag, Export als Excel-Datei, Erkennung von Roblox-Störungen. |
 
 <sub>Bilder: siehe oben (mit erfundenen Beispiel-Leuten und -Spielen).</sub>

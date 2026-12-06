@@ -242,6 +242,7 @@ async function renderFriends(main, err) {
   const open = fl.friends.filter((f) => !f.tracked);
   const rm = view.friendMode === 'remove';
   const seen = Object.fromEntries(data.users.map((u) => [u.id, u.lastSeen]));
+  const added = Object.fromEntries(data.users.map((u) => [u.id, u.added])); // never seen: count from when they were added
   main.innerHTML = err + `
     <h1 style="margin:0 0 4px;font-size:22px">${rm ? T('Freunde entfernen', 'Remove friends') : T('Freunde importieren', 'Import friends')}</h1>
     <div class="hint" style="color:var(--muted);margin-bottom:10px">${rm
@@ -250,16 +251,18 @@ async function renderFriends(main, err) {
     <div class="seg">${[['add', T('Zur App hinzufügen', 'Add to the app')], ['remove', T('Auf Roblox entfernen', 'Remove on Roblox')]].map(([k, t]) => `<button data-fmode="${k}" class="${(rm ? 'remove' : 'add') === k ? 'active' : ''}">${t}</button>`).join('')}</div>
     <div class="whrow" style="margin-bottom:12px;align-items:center">
       <input id="fSearch" type="search" placeholder="${T('Freunde durchsuchen…', 'Search friends…')}" aria-label="${T('Freunde durchsuchen', 'Search friends')}" style="flex:1;min-width:200px">
-      ${rm ? '' : `<label class="check"><input type="checkbox" id="fAll"> ${T('Alle auswählen', 'Select all')}</label>`}
+      ${rm ? `<select id="fIdle" aria-label="${T('Filter', 'Filter')}">${[[0, T('Alle Freunde', 'All friends')], [14, T('Nicht gesehen seit 14 Tagen', 'Not seen for 14 days')], [30, T('Nicht gesehen seit 30 Tagen', 'Not seen for 30 days')], [90, T('Nicht gesehen seit 90 Tagen', 'Not seen for 90 days')]]
+        .map(([d, t]) => `<option value="${d}" ${(view.friendIdle || 0) === d ? 'selected' : ''}>${t}</option>`).join('')}</select>` : `<label class="check"><input type="checkbox" id="fAll"> ${T('Alle auswählen', 'Select all')}</label>`}
       <button class="btn ${rm ? 'danger' : 'primary'}" id="fAdd" disabled>${rm ? T('Ausgewählte entfernen', 'Remove selected') : T('Ausgewählte hinzufügen', 'Add selected')}</button>
     </div>
     <div id="fMsg" class="msg" role="status" style="padding-left:0"></div>
+    ${rm && view.friendIdle ? `<div class="hint" style="margin:-4px 0 8px;color:var(--muted)">${T('Zeigt nur Leute, die die App beobachtet: Roblox verrät bei anderen nicht, wann sie zuletzt online waren.', "Only shows people the app is watching: Roblox doesn't tell when others were last online.")}</div>` : ''}
     <div class="flist">${fl.friends.map((f) => `
-      <label class="frow ${!rm && f.tracked ? 'done' : ''}" data-q="${esc((f.displayName + ' ' + f.name).toLowerCase())}">
+      <label class="frow ${!rm && f.tracked ? 'done' : ''}" data-q="${esc((f.displayName + ' ' + f.name).toLowerCase())}" data-seen="${f.tracked ? seen[f.id] || added[f.id] || 0 : ''}">
         <input type="checkbox" value="${f.id}" ${!rm && f.tracked ? 'disabled checked' : ''}>
         ${f.avatarUrl ? `<img src="${esc(f.avatarUrl)}" alt="">` : '<span class="ph"></span>'}
         <span class="who"><b>${esc(f.displayName)}</b><span>@${esc(f.name)}</span></span>
-        ${f.tracked ? `<span class="tag">${rm ? (seen[f.id] ? T(`zuletzt ${fmtAgo(seen[f.id])}`, `last ${fmtAgo(seen[f.id])}`) : T('in der App', 'in the app')) : T('schon drin', 'already in')}</span>` : ''}
+        ${f.tracked ? `<span class="tag">${rm ? (seen[f.id] ? T(`zuletzt ${fmtAgo(seen[f.id])}`, `last ${fmtAgo(seen[f.id])}`) : T('nie online gesehen', 'never seen online')) : T('schon drin', 'already in')}</span>` : ''}
       </label>`).join('')}</div>`;
   const boxes = () => [...main.querySelectorAll('.frow:not(.done):not([hidden]) input')];
   const picked = () => [...main.querySelectorAll('.frow:not(.done) input:checked')].map((b) => Number(b.value));
@@ -271,10 +274,14 @@ async function renderFriends(main, err) {
   main.querySelectorAll('[data-fmode]').forEach((b) => b.addEventListener('click', () => { view.friendMode = b.dataset.fmode; renderFriends(main, err); }));
   main.querySelector('.flist').addEventListener('change', update);
   $('#fAll')?.addEventListener('change', (e) => { boxes().forEach((b) => (b.checked = e.target.checked)); update(); });
-  $('#fSearch').addEventListener('input', (e) => {
-    const q = e.target.value.toLowerCase();
-    main.querySelectorAll('.frow').forEach((r) => (r.hidden = !!q && !r.dataset.q.includes(q)));
-  });
+  const filter = () => {
+    const q = $('#fSearch').value.toLowerCase(), idle = rm ? view.friendIdle || 0 : 0;
+    const cut = Date.now() - idle * 86400e3;
+    main.querySelectorAll('.frow').forEach((r) => (r.hidden = (!!q && !r.dataset.q.includes(q)) || (idle > 0 && !(r.dataset.seen !== '' && Number(r.dataset.seen) < cut))));
+  };
+  $('#fSearch').addEventListener('input', filter);
+  $('#fIdle')?.addEventListener('change', (e) => { view.friendIdle = Number(e.target.value); renderFriends(main, err); });
+  filter();
   const msg = (t, bad) => { $('#fMsg').className = bad ? 'msg err' : 'msg'; $('#fMsg').textContent = t; };
   $('#fAdd').addEventListener('click', async () => {
     const ids = picked();

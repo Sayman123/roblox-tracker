@@ -314,8 +314,32 @@ async function checkCounts() {
   }
 }
 
+/** Own friends list: who is gone (removed you, or account deleted/banned) and who is new. Every 15 min. */
+async function checkMyFriends() {
+  if (!state.authUser || !loggedIn()) return;
+  const ids = await R.getFriendIds(state.authUser.id);
+  const prev = state.myFriends;
+  if (!ids.length && prev?.ids.length > 5) return; // an empty answer is far more likely a Roblox hiccup
+  state.myFriends = { owner: state.authUser.id, ids };
+  if (!prev || prev.owner !== state.authUser.id) return; // first run or other account: nothing to compare
+  const { added, removed } = L.friendDiff(prev.ids, ids);
+  if (!added.length && !removed.length) return;
+  const users = await R.getUsers([...removed, ...added].slice(0, 100)).catch(() => []);
+  const name = new Map(users.map((x) => [x.id, x.displayName || x.name]));
+  const names = (l) => l.map((id) => name.get(id) || state.users[id]?.displayName || `#${id}`);
+  addEvent({ kind: 'myFriends', removed: names(removed), added: names(added) });
+  log('info', 'own friends list', '+' + added.length, '-' + removed.length);
+  if (removed.length && state.settings.myFriends !== false) {
+    const n = names(removed);
+    toast(T(`💔 Nicht mehr in deiner Freundesliste`, `💔 No longer in your friends list`), n.slice(0, 5).join(', ') + (n.length > 5 ? T(` und ${n.length - 5} weitere`, ` and ${n.length - 5} more`) : ''), removed.length === 1 && state.users[removed[0]] ? removed[0] : null);
+  }
+  save();
+  push();
+}
+
 async function checkProfiles() {
   checkGameUpdates();
+  checkMyFriends().catch((e) => log('warn', 'own friends check failed', e));
   checkWatch();
   checkBadges().then(checkCounts).catch((e) => log('warn', 'social check failed', e));
   const ids = Object.keys(state.users).map(Number);
@@ -674,7 +698,10 @@ ipcMain.handle('state', () => {
   const { cookieEnc, ...settings } = state.settings; // never hand the cookie to the window
   const seen = L.lastSeen(state.sessions);
   const now = Date.now(), recent = recentForPrediction(now); // trends only need the last 4 weeks
-  return { users: Object.values(state.users).map(({ openSession, ...u }) => ({ ...u, lastSeen: seen[u.id] || null, trend: L.activityTrend(recent, u.id, now, u.added) })), lastError: state.lastError, outage: state.outage || null, settings, authUser: state.authUser || null, version: app.getVersion(), update: update ? update.version : null, updateNotes: update?.notes || '', updated: state.updatedNotice?.to === app.getVersion() ? state.updatedNotice : null };
+  const old = {};
+  for (const c of state.changes) if (c.field === 'name' || c.field === 'displayName') (old[c.userId] ??= new Set()).add(c.from);
+  const oldNames = (u) => [...(old[u.id] || [])].filter((n) => n && n !== u.name && n !== u.displayName);
+  return { users: Object.values(state.users).map(({ openSession, ...u }) => ({ ...u, oldNames: oldNames(u), lastSeen: seen[u.id] || null, trend: L.activityTrend(recent, u.id, now, u.added) })), lastError: state.lastError, outage: state.outage || null, settings, authUser: state.authUser || null, version: app.getVersion(), update: update ? update.version : null, updateNotes: update?.notes || '', updated: state.updatedNotice?.to === app.getVersion() ? state.updatedNotice : null };
 });
 
 async function doLogin(raw) {
@@ -787,6 +814,7 @@ ipcMain.handle('unfriend', async (_e, ids) => {
       if (i < todo.length - 1) await sleep(1200);
     }
     log('info', 'unfriended', done.length, 'failed', failed.length);
+    if (state.myFriends) { state.myFriends.ids = state.myFriends.ids.filter((id) => !done.includes(id)); save(); } // removed here: no "💔" later
     return { done, failed, skipped: ids.length - todo.length, stopped: done.length + failed.length < todo.length };
   } catch (e) {
     log('warn', 'unfriend failed', e);
@@ -874,7 +902,7 @@ ipcMain.handle('set-settings', (_e, s) => {
   if ('lang' in s) { state.settings.lang = s.lang === 'en' ? 'en' : 'de'; if (tray) trayMenu(); }
   if ('together' in s) state.settings.together = !!s.together;
   if ('recap' in s) state.settings.recap = !!s.recap;
-  for (const k of ['winNotify', 'discordNotify', 'onceDaily', 'gameUpdates', 'itemAlerts', 'badges', 'newGames', 'comeback']) if (k in s) state.settings[k] = !!s[k];
+  for (const k of ['winNotify', 'discordNotify', 'onceDaily', 'gameUpdates', 'itemAlerts', 'badges', 'newGames', 'comeback', 'myFriends']) if (k in s) state.settings[k] = !!s[k];
   if ('winNotify' in s && tray) trayMenu();
   if ('autostart' in s) state.settings.autostart = !!s.autostart;
   applyAutostart();
@@ -1236,7 +1264,7 @@ ipcMain.handle('graph', (_e, days, k) => {
 });
 
 // ---------- Home ----------
-const EVENT_KINDS = { online: ['online', 'offline', 'game', 'together'], badge: ['badge'], update: ['update'], friends: ['friends', 'profile'], market: ['deal', 'item'] };
+const EVENT_KINDS = { online: ['online', 'offline', 'game', 'together'], badge: ['badge'], update: ['update'], friends: ['friends', 'profile', 'myFriends'], market: ['deal', 'item'] };
 ipcMain.handle('home', async (_e, filter) => {
   const now = Date.now(), today = startOfDay(now);
   const users = Object.values(state.users);
@@ -1257,7 +1285,7 @@ ipcMain.handle('home', async (_e, filter) => {
   } : null;
   const events = (state.events || []).filter((e) => !EVENT_KINDS[filter] || EVENT_KINDS[filter].includes(e.kind)).slice(-25).reverse()
     .map((e) => ({ ...e, name: state.users[e.userId]?.displayName, avatarUrl: state.users[e.userId]?.avatarUrl, names: e.ids ? e.ids.map((id) => state.users[id]?.displayName).filter(Boolean) : e.names }))
-    .filter((e) => e.name || e.names?.length || ['update', 'deal', 'item'].includes(e.kind));
+    .filter((e) => e.name || e.names?.length || ['update', 'deal', 'item', 'myFriends'].includes(e.kind));
   // offline people who will probably come online within the next 3 hours
   const recent = recentForPrediction(now);
   const soon = users.filter((u) => !u.live?.type)

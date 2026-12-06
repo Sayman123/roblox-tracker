@@ -14,6 +14,8 @@ function eventText(e) {
     case 'badge': return T(`hat das Badge ${g(e.badge)} geholt${e.gameName ? ` in ${g(e.gameName)}` : ''}${e.n > 1 ? ` (+${e.n - 1} weitere)` : ''}`,
       `earned the badge ${g(e.badge)}${e.gameName ? ` in ${g(e.gameName)}` : ''}${e.n > 1 ? ` (+${e.n - 1} more)` : ''}`);
     case 'friends': return T(`hat ${e.n === 1 ? 'einen neuen Freund' : `${e.n} neue Freunde`}`, `has ${e.n === 1 ? 'a new friend' : `${e.n} new friends`}`) + `: ${(e.names || []).map(esc).join(', ')}${e.n > (e.names || []).length ? ' …' : ''}`;
+    case 'myFriends': return [e.removed?.length && T(`nicht mehr dabei: ${e.removed.map(esc).join(', ')}`, `gone: ${e.removed.map(esc).join(', ')}`),
+      e.added?.length && T(`neu: ${e.added.map(esc).join(', ')}`, `new: ${e.added.map(esc).join(', ')}`)].filter(Boolean).join(' · ');
     case 'outage': return T(`Roblox hatte eine Störung (ab ${fmtTime(e.since)})`, `Roblox had an outage (from ${fmtTime(e.since)})`);
     case 'profile': return T(`hat ${e.fields.map((f) => ({ name: 'den Benutzernamen', displayName: 'den Anzeigenamen', avatar: 'den Avatar' })[f]).join(' und ')} geändert`,
       `changed their ${e.fields.map((f) => ({ name: 'username', displayName: 'display name', avatar: 'avatar' })[f]).join(' and ')}`);
@@ -115,7 +117,7 @@ async function renderHome(main, err) {
         <div class="ev">
           <span class="evt">${whenText(e.t)}</span>
           ${e.avatarUrl ? `<img src="${esc(e.avatarUrl)}" alt="">` : '<span class="ph"></span>'}
-          <span>${e.kind === 'update' ? `🆕 <b>${esc(e.gameName)}</b>` : e.kind === 'deal' ? `🏷️ <b>${esc(e.gameName)}</b>` : e.kind === 'item' ? `💎 <b>${esc(e.gameName)}</b>:` : e.kind === 'together' ? esc(e.names.join(T(' und ', ' and '))) : `<button class="linkish" data-person="${e.userId}">${esc(e.name)}</button>`} ${eventText(e)}</span>
+          <span>${e.kind === 'update' ? `🆕 <b>${esc(e.gameName)}</b>` : e.kind === 'deal' ? `🏷️ <b>${esc(e.gameName)}</b>` : e.kind === 'item' ? `💎 <b>${esc(e.gameName)}</b>:` : e.kind === 'together' ? esc(e.names.join(T(' und ', ' and '))) : e.kind === 'myFriends' ? `👥 <b>${T('Deine Freundesliste', 'Your friends list')}</b>:` : `<button class="linkish" data-person="${e.userId}">${esc(e.name)}</button>`} ${eventText(e)}</span>
         </div>`).join('')}</div>` : view.evFilter ? `<div class="none">${T('Keine passenden Ereignisse.', 'No matching events.')}</div>` : `<div class="none">${T('Noch keine Ereignisse. Sie erscheinen, sobald jemand online kommt oder das Spiel wechselt.', 'No events yet. They show up as soon as someone comes online or switches games.')}</div>`}
     </div>`;
 

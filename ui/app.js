@@ -33,7 +33,7 @@ async function renderMain() {
         <h1>${esc(u.displayName)}
           <button class="starbtn ${u.fav ? 'on' : ''}" id="fav" aria-pressed="${!!u.fav}" data-tip="${u.fav ? T('Favorit entfernen', 'Remove favourite') : T('Als Favorit oben anpinnen', 'Pin to the top as favourite')}">${u.fav ? '★' : '☆'}</button>
           ${isMe ? `<span class="me-tag">${T('Du', 'You')}</span>` : ''}</h1>
-        <div class="sub">@${esc(u.name)}</div>
+        <div class="sub">@${esc(u.name)}${u.oldNames?.length ? ` · ${T('früher', 'formerly')} ${u.oldNames.map(esc).join(', ')}` : ''}</div>
         <div class="status"><span class="dot s${l.type}"></span> ${esc(statusText(u))}${l.type ? ` · ${T('seit', 'since')} ${fmtTime(l.since)}` : ''}</div>
       </div>
       <div class="actions">
