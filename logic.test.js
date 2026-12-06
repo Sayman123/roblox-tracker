@@ -487,3 +487,18 @@ test('release notes in the app language', () => {
   assert.strictEqual(L.releaseNotes('x\n## 🆕 Neu in Version 1\nalt', 'en'), 'alt'); // old pages: German only
   assert.strictEqual(L.releaseNotes('x\n## 🆕 New in version 1\nonly en', 'en'), 'only en');
 });
+
+test('together: different known servers are not together', () => {
+  const live = (gameId) => ({ type: 2, universeId: 5, gameName: 'G', gameId });
+  const users = { 1: { id: 1, live: live('a') }, 2: { id: 2, live: live('a') }, 3: { id: 3, live: live('b') }, 4: { id: 4, live: live(null) }, 5: { id: 5, live: live(null) } };
+  const g = L.togetherGroups(users).map((x) => [x.ids.join(','), x.sameServer]);
+  assert.deepStrictEqual(g, [['1,2', true], ['4,5', false]]); // 3 alone on server b
+  assert.deepStrictEqual(L.togetherGroups({ 1: users[1], 4: users[4] }).map((x) => [x.ids.join(','), x.sameServer]), [['1,4', false]]); // one known: still counts
+  // history: a server hop splits the session; overlap only counts on the same (or unknown) server
+  const s = { users: { 7: { id: 7 } }, sessions: [] }, p = (srv) => [{ userId: 7, userPresenceType: 2, universeId: 5, placeId: 9, gameId: srv }];
+  L.applyPresence(s, p('a'), {}, 0); L.applyPresence(s, p('a'), {}, 5 * M); L.applyPresence(s, p('b'), {}, 10 * M); L.applyPresence(s, p('b'), {}, 14 * M);
+  assert.deepStrictEqual(s.sessions.map((x) => [x.srv, x.start, x.end]), [['a', 0, 10 * M], ['b', 10 * M, 14 * M]]);
+  const other = { userId: 8, type: 2, universeId: 5, gameName: 'G', srv: 'a', start: 0, end: 20 * M };
+  assert.strictEqual(L.pairTogether([...s.sessions, other], 0, 20 * M)[0].ms, 10 * M);
+  assert.strictEqual(L.togetherTime([...s.sessions, other], 8, 0, 20 * M)[0].ms, 10 * M);
+});

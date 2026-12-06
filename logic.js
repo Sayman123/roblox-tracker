@@ -20,12 +20,20 @@ function applyPresence(state, presences, gameNames, now) {
 
     // server instance (only visible to friends when logged in) can change without a game change
     const server = type === 2 && p.gameId && p.placeId ? { gameId: p.gameId, joinPlaceId: p.placeId } : { gameId: null, joinPlaceId: null };
-    if (same && open && now - open.end <= GAP) { open.end = now; Object.assign(u.live, server); continue; }
+    if (same && open && now - open.end <= GAP) {
+      open.end = now;
+      if (server.gameId && open.srv && open.srv !== server.gameId) { // server hop: new session, so "together" can compare servers
+        state.sessions.push({ userId: p.userId, type, universeId, gameName, srv: server.gameId, start: now, end: now });
+        u.openSession = state.sessions.length - 1;
+      } else if (server.gameId && type === 2) open.srv = server.gameId;
+      Object.assign(u.live, server);
+      continue;
+    }
     if (same && !open && type === 0) continue;
     if (open) open.end = Math.min(now, open.end + GAP);
     u.openSession = null;
     if (type !== 0) {
-      state.sessions.push({ userId: p.userId, type, universeId, gameName, start: now, end: now });
+      state.sessions.push({ userId: p.userId, type, universeId, gameName, ...(server.gameId && { srv: server.gameId }), start: now, end: now });
       u.openSession = state.sessions.length - 1;
     }
     u.live = { type, universeId, gameName, placeId: p.rootPlaceId || p.placeId || null, since: same ? prev.since : now, ...server };
@@ -107,14 +115,34 @@ function avatarSignature(a) {
 }
 
 /** Groups of 2+ tracked people in the same game. */
+/** Both servers known and different: same game, but not together. */
+const apart = (a, b) => !!(a.srv && b.srv && a.srv !== b.srv);
+
+/**
+ * People in the same game right now. Roblox only tells the server for friends with the login:
+ * known different servers are split up; with just one known server (or none) everyone in the game counts.
+ */
 function togetherGroups(users) {
   const m = {};
   for (const u of Object.values(users)) {
     const l = u.live;
     if (l?.type !== 2 || !l.universeId) continue;
-    (m[l.universeId] ??= { universeId: l.universeId, gameName: l.gameName, placeId: l.placeId, ids: [] }).ids.push(u.id);
+    (m[l.universeId] ??= { universeId: l.universeId, gameName: l.gameName, placeId: l.placeId, people: [] }).people.push(u);
   }
-  return Object.values(m).filter((g) => g.ids.length > 1).map((g) => ({ ...g, ids: g.ids.sort((a, b) => a - b), key: `${g.universeId}:${g.ids.join(',')}` }));
+  const out = [];
+  for (const { people, ...g } of Object.values(m)) {
+    const srvs = [...new Set(people.map((u) => u.live.gameId).filter(Boolean))];
+    const parts = srvs.length > 1
+      ? [...srvs.map((s) => people.filter((u) => u.live.gameId === s)), people.filter((u) => !u.live.gameId)]
+      : [people];
+    for (const p of parts) {
+      if (p.length < 2) continue;
+      const ids = p.map((u) => u.id).sort((a, b) => a - b);
+      const sameServer = p.every((u) => u.live.gameId && u.live.gameId === p[0].live.gameId);
+      out.push({ ...g, ids, sameServer, key: `${g.universeId}:${ids.join(',')}` });
+    }
+  }
+  return out;
 }
 
 /** Together-groups that were not there at the last poll. */
@@ -252,6 +280,7 @@ function togetherTime(sessions, meId, from, to) {
     for (const o of list) {
       if (o.userId === meId) continue;
       for (const m of mineHere) {
+        if (apart(m, o)) continue;
         const ov = Math.max(0, Math.min(m.end, o.end, to) - Math.max(m.start, o.start, from));
         if (!ov) continue;
         const e = (out[o.userId] ??= { id: o.userId, ms: 0, games: {} });
@@ -514,7 +543,7 @@ function pairTogether(sessions, from, to) {
     for (const x of list) {
       for (let i = active.length - 1; i >= 0; i--) if (active[i].end <= x.start) active.splice(i, 1); // sweep: drop what ended
       for (const y of active) {
-        if (y.userId === x.userId) continue;
+        if (y.userId === x.userId || apart(x, y)) continue;
         const ov = Math.max(0, Math.min(x.end, y.end, to) - Math.max(x.start, y.start, from));
         if (!ov) continue;
         const k = x.userId < y.userId ? `${x.userId}:${y.userId}` : `${y.userId}:${x.userId}`;

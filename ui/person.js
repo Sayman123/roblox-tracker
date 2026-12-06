@@ -3,7 +3,7 @@
 function gameCard(u) {
   const l = u.live || {};
   if (l.type !== 2) return '';
-  const others = data.users.filter((x) => x.id !== u.id && l.universeId && x.live?.type === 2 && x.live.universeId === l.universeId).map((x) => x.displayName);
+  const others = data.users.filter((x) => x.id !== u.id && l.universeId && x.live?.type === 2 && x.live.universeId === l.universeId && !(l.gameId && x.live.gameId && l.gameId !== x.live.gameId)).map((x) => x.displayName);
   const c = l.universeId && cache.game[l.universeId];
   const info = c && Date.now() - c.t < 5 * 60e3 ? c.d : null;
   if (l.universeId && !info && !c?.loading) {

@@ -206,7 +206,7 @@ async function poll() {
       const together = L.newTogether(groups, togetherKeys);
       if (state.settings.together !== false && Date.now() > quietUntil) together.forEach(notifyTogether);
       for (const e of events) addEvent({ kind: e.kind, userId: e.userId, type: e.type, gameName: e.gameName, ...(e.newGame && { newGame: true }), ...(e.comeback && { comeback: e.comeback }) });
-      for (const g of together) addEvent({ kind: 'together', ids: g.ids, gameName: g.gameName });
+      for (const g of together) addEvent({ kind: 'together', ids: g.ids, gameName: g.gameName, ...(g.sameServer && { sameServer: true }) });
     }
     togetherKeys = groups.map((g) => g.key);
     firstPoll = false;
@@ -503,7 +503,7 @@ function notifyTogether(g) {
   const servers = {};
   for (const id of g.ids) { const l = state.users[id].live; if (l?.gameId) (servers[l.gameId] ??= { gameId: l.gameId, placeId: l.joinPlaceId || l.placeId || g.placeId, n: 0 }).n++; }
   const join = Object.values(servers).sort((a, b) => b.n - a.n)[0] || null;
-  toast(T('Spielen zusammen', 'Playing together'), T(`${who} spielen gerade ${g.gameName}`, `${who} are playing ${g.gameName}`), g.ids[0], join);
+  toast(T('Spielen zusammen', 'Playing together'), T(`${who} spielen gerade ${g.gameName}`, `${who} are playing ${g.gameName}`) + (g.sameServer ? T(' (gleicher Server)', ' (same server)') : ''), g.ids[0], join);
 }
 
 const fmtDur = (ms) => { const m = Math.round(ms / 60000), mi = T('Min.', 'min'); return m < 60 ? `${m} ${mi}` : `${Math.floor(m / 60)} ${T('Std.', 'h')}${m % 60 ? ` ${m % 60} ${mi}` : ''}`; };

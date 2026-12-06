@@ -6,7 +6,7 @@ function eventText(e) {
       return e.type === 2 && e.gameName ? (e.newGame ? T(`ist online und spielt 🆕 zum ersten Mal ${g(e.gameName)}`, `is online and playing ${g(e.gameName)} 🆕 for the first time`) : T(`ist online und spielt ${g(e.gameName)}`, `is online and playing ${g(e.gameName)}`)) : e.type === 3 ? T('ist in Roblox Studio', 'is in Roblox Studio') : T('ist online', 'is online');
     case 'offline': return T('ist offline', 'is offline');
     case 'game': return e.newGame ? T(`spielt 🆕 zum ersten Mal ${g(e.gameName)}`, `is playing ${g(e.gameName)} 🆕 for the first time`) : T(`spielt jetzt ${g(e.gameName)}`, `is now playing ${g(e.gameName)}`);
-    case 'together': return T(`spielen zusammen ${g(e.gameName)}`, `are playing ${g(e.gameName)} together`);
+    case 'together': return T(`spielen zusammen ${g(e.gameName)}`, `are playing ${g(e.gameName)} together`) + (e.sameServer ? T(' · gleicher Server', ' · same server') : '');
     case 'update': return T(`hat ein Update bekommen${e.n ? ` · ${e.n} deiner Leute ${e.n === 1 ? 'war' : 'waren'} drin` : ''}`,
       `got an update${e.n ? ` · ${e.n} of your people ${e.n === 1 ? 'was' : 'were'} in it` : ''}`);
     case 'deal': return T(`ist jetzt für <b>${fmtNum(e.price)} R$</b> zu haben (dein Wunschpreis: ${fmtNum(e.target)} R$)`, `is now <b>${fmtNum(e.price)} R$</b> (your target price: ${fmtNum(e.target)} R$)`);
