@@ -14,7 +14,8 @@
   --s3: #d95926; /* Roblox Studio (orange) */
   --bar: #3987e5;
   --radius: 10px;
-  --sel: color-mix(in srgb, var(--accent) 30%, #1a1a19);
+  --on-accent: #fff;
+  --sel: color-mix(in srgb, var(--accent) 30%, var(--surface));
   --rail: #0d0d0c;
   --hover: #2a2a27;
   --bad-bg: #3a2020;
@@ -27,12 +28,15 @@
   --warn-text: #f5d79a;
   --ok-bg: #16301a;
   --ok-line: #2a5a30;
-  --tint: color-mix(in srgb, var(--accent) 22%, #1a1a19);
-  --tint-line: color-mix(in srgb, var(--accent) 45%, #1a1a19);
+  --tint: color-mix(in srgb, var(--accent) 22%, var(--surface));
+  --tint-line: color-mix(in srgb, var(--accent) 45%, var(--surface));
   --pred-bg: #241f36;
   --pred-line: #3b3260;
   --rare: #86b6ef;
 }
+:root[data-theme="black"] { --bg: #000; --surface: #0c0c0c; --surface-2: #171717; --line: #232323; --rail: #000; --hover: #1c1c1c; }
+:root[data-theme="midnight"] { --bg: #0d1220; --surface: #141b2d; --surface-2: #1c2438; --line: #27314a; --text-2: #bcc3d6; --muted: #8590aa; --rail: #090d18; --hover: #202a42; }
+:root[data-theme="purple"] { --bg: #130f1c; --surface: #1b1627; --surface-2: #241e33; --line: #312942; --text-2: #c6bfd6; --muted: #9289a8; --rail: #0e0b15; --hover: #2a233b; }
 :root[data-theme="light"] {
   color-scheme: light;
   --bg: #f4f4f1; --surface: #ffffff; --surface-2: #ebebe6; --line: #dcdcd5;
@@ -65,7 +69,7 @@ aside {
   flex: 1; min-width: 0; padding: 8px 10px; border-radius: 8px;
   border: 1px solid var(--line); background: var(--bg);
 }
-#add button { width: 38px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font-size: 18px; }
+#add button { width: 38px; border: 0; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-size: 18px; }
 #add button:disabled { opacity: .5; }
 .msg { min-height: 20px; padding: 4px 16px 0; font-size: 12px; color: var(--text-2); }
 .msg.err { color: var(--down); }
@@ -105,7 +109,7 @@ main { flex: 1; overflow-y: auto; padding: 24px 28px 40px; }
 .head .actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
 .btn { padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); }
 .btn:hover { background: var(--surface-2); }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn.danger:hover { background: var(--bad-bg); border-color: var(--bad-line); }
 .btn.danger:not(:disabled) { color: var(--bad-btn); border-color: var(--bad-line); }
 
@@ -251,7 +255,7 @@ main { flex: 1; overflow-y: auto; padding: 24px 28px 40px; }
 .lgpeople { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; }
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px 3px 3px; border-radius: 999px; background: var(--surface-2); font-size: 13px; }
 .chip img { width: 22px; height: 22px; border-radius: 50%; }
-.mini { border: 0; border-radius: 999px; padding: 1px 8px; background: var(--accent); color: #fff; font-size: 11px; }
+.mini { border: 0; border-radius: 999px; padding: 1px 8px; background: var(--accent); color: var(--on-accent); font-size: 11px; }
 .gtable { display: grid; grid-template-columns: 28px minmax(200px, 330px) 1fr 110px 70px; gap: 10px 12px; align-items: center; }
 .gtable .rank { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
 .gtable .gname { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -666,3 +670,6 @@ body.widget { display: block; overflow: hidden auto; }
 .swatches { display: flex; gap: 8px; }
 .swatch { width: 28px; height: 28px; border-radius: 50%; border: 2px solid transparent; padding: 0; box-shadow: inset 0 0 0 2px var(--surface); }
 .swatch.on { border-color: var(--text); }
+.appear .seg { flex-wrap: wrap; }
+.swatch.custom { position: relative; display: inline-block; cursor: pointer; background: conic-gradient(#e5484d, #fab219, #5fd35f, #129a9a, #3987e5, #8b5cf6, #e0569b, #e5484d); }
+.swatch.custom input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; border: 0; padding: 0; }

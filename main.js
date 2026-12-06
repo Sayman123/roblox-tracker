@@ -605,7 +605,8 @@ function applyAutostart() {
   });
 }
 
-const winBg = () => (state.settings.theme === 'light' || (state.settings.theme === 'system' && !nativeTheme.shouldUseDarkColors) ? '#f4f4f1' : '#121211');
+const winBg = () => (state.settings.theme === 'light' || (state.settings.theme === 'system' && !nativeTheme.shouldUseDarkColors) ? '#f4f4f1'
+  : ({ black: '#000000', midnight: '#0d1220', purple: '#130f1c' })[state.settings.theme] || '#121211');
 
 function openWidget() {
   if (widget && !widget.isDestroyed()) { widget.show(); widget.focus(); return; }
@@ -907,9 +908,10 @@ ipcMain.handle('set-settings', (_e, s) => {
     state.settings.webhook = w;
   }
   if ('lang' in s) { state.settings.lang = s.lang === 'en' ? 'en' : 'de'; if (tray) trayMenu(); }
-  if (['dark', 'light', 'system'].includes(s.theme)) state.settings.theme = s.theme;
-  if (['blue', 'purple', 'pink', 'teal', 'red'].includes(s.accent)) state.settings.accent = s.accent;
-  if ('theme' in s || 'accent' in s) push(); // the widget follows
+  if (['dark', 'black', 'midnight', 'purple', 'light', 'system'].includes(s.theme)) state.settings.theme = s.theme;
+  if (['blue', 'purple', 'pink', 'teal', 'red', 'custom'].includes(s.accent)) state.settings.accent = s.accent;
+  if (/^#[0-9a-f]{6}$/i.test(s.accentColor || '')) state.settings.accentColor = s.accentColor.toLowerCase();
+  if ('theme' in s || 'accent' in s || 'accentColor' in s) push(); // the widget follows
   if ('together' in s) state.settings.together = !!s.together;
   if ('recap' in s) state.settings.recap = !!s.recap;
   for (const k of ['winNotify', 'discordNotify', 'onceDaily', 'gameUpdates', 'itemAlerts', 'badges', 'newGames', 'comeback', 'myFriends']) if (k in s) state.settings[k] = !!s[k];

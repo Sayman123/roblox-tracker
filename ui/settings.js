@@ -12,8 +12,9 @@ function renderSettings(main, err) {
     <div class="card">
       <h2>${T('Aussehen', 'Appearance')}</h2>
       <div class="appear">
-        <div class="seg" style="margin:0">${[['dark', T('🌙 Dunkel', '🌙 Dark')], ['light', T('☀️ Hell', '☀️ Light')], ['system', T('💻 Wie Windows', '💻 Like Windows')]].map(([k, t]) => `<button data-theme-set="${k}" class="${(st.theme || 'dark') === k ? 'active' : ''}">${t}</button>`).join('')}</div>
-        <div class="swatches" role="radiogroup" aria-label="${T('Akzentfarbe', 'Accent colour')}">${Object.entries(ACCENTS).map(([k, c]) => `<button class="swatch ${(st.accent || 'blue') === k ? 'on' : ''}" data-accent="${k}" role="radio" aria-checked="${(st.accent || 'blue') === k}" style="background:${c}" data-tip="${({ blue: T('Blau', 'Blue'), purple: T('Lila', 'Purple'), pink: 'Pink', teal: T('Türkis', 'Teal'), red: T('Rot', 'Red') })[k]}"></button>`).join('')}</div>
+        <div class="seg" style="margin:0">${[['dark', T('🌙 Dunkel', '🌙 Dark')], ['black', T('⚫ Schwarz', '⚫ Black')], ['midnight', T('🌌 Mitternacht', '🌌 Midnight')], ['purple', T('🔮 Lila-Nacht', '🔮 Purple night')], ['light', T('☀️ Hell', '☀️ Light')], ['system', T('💻 Wie Windows', '💻 Like Windows')]].map(([k, t]) => `<button data-theme-set="${k}" class="${(st.theme || 'dark') === k ? 'active' : ''}">${t}</button>`).join('')}</div>
+        <div class="swatches" role="radiogroup" aria-label="${T('Akzentfarbe', 'Accent colour')}">${Object.entries(ACCENTS).map(([k, c]) => `<button class="swatch ${(st.accent || 'blue') === k ? 'on' : ''}" data-accent="${k}" role="radio" aria-checked="${(st.accent || 'blue') === k}" style="background:${c}" data-tip="${({ blue: T('Blau', 'Blue'), purple: T('Lila', 'Purple'), pink: 'Pink', teal: T('Türkis', 'Teal'), red: T('Rot', 'Red') })[k]}"></button>`).join('')}
+          <label class="swatch custom ${st.accent === 'custom' ? 'on' : ''}" data-tip="${T('Eigene Farbe', 'Own colour')}" style="${st.accent === 'custom' && st.accentColor ? `background:${st.accentColor}` : ''}"><input type="color" id="accentPick" value="${st.accentColor || '#3987e5'}" aria-label="${T('Eigene Farbe', 'Own colour')}"></label></div>
       </div>
       <div class="hint" style="margin-top:8px">${T('Die Akzentfarbe gilt für Knöpfe, Tabs und Diagramme. Die Status-Farben (online blau, im Spiel grün, Studio orange) bleiben immer gleich.', 'The accent colour is used for buttons, tabs and charts. The status colours (online blue, in game green, Studio orange) always stay the same.')}</div>
     </div>
@@ -121,6 +122,9 @@ function renderSettings(main, err) {
   const look = async (s) => { Object.assign(data.settings, s); applyTheme(data.settings); await api.setSettings(s); renderSettings(main, err); };
   main.querySelectorAll('[data-theme-set]').forEach((b) => b.addEventListener('click', () => look({ theme: b.dataset.themeSet })));
   main.querySelectorAll('[data-accent]').forEach((b) => b.addEventListener('click', () => look({ accent: b.dataset.accent })));
+  const pick = $('#accentPick');
+  pick.addEventListener('input', () => { Object.assign(data.settings, { accent: 'custom', accentColor: pick.value }); applyTheme(data.settings); }); // live preview while dragging
+  pick.addEventListener('change', () => look({ accent: 'custom', accentColor: pick.value }));
   main.querySelectorAll('[data-lang]').forEach((b) => b.addEventListener('click', async () => {
     await api.setSettings({ lang: b.dataset.lang });
     data = await api.state();
