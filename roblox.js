@@ -140,11 +140,17 @@ async function getServers(placeId, pages = 3) {
   return out;
 }
 
-/** One public server by id (full ones included), searching up to `pages` x 100; null if not found (private or too far back). */
-async function findServer(placeId, gameId, pages = 5) {
+/**
+ * One public server by id (full ones included); null if not found. Roblox has no lookup by id, only a list sorted by
+ * player count, and it rate limits after ~3 pages a minute, so huge games can only be searched from one end:
+ * order 'Desc' starts at the fullest servers, 'Asc' at the emptiest.
+ */
+async function findServer(placeId, gameId, order = 'Desc', pages = 3) {
   let cursor = '';
   for (let p = 0; p < pages; p++) {
-    const r = await req(`https://games.roblox.com/v1/games/${placeId}/servers/Public?sortOrder=Desc&limit=100${cursor ? '&cursor=' + encodeURIComponent(cursor) : ''}`);
+    let r;
+    try { r = await req(`https://games.roblox.com/v1/games/${placeId}/servers/Public?sortOrder=${order}&limit=100${cursor ? '&cursor=' + encodeURIComponent(cursor) : ''}`); }
+    catch (e) { if (p === 0) throw e; break; } // rate limited after the first page: counts as not found this time
     const hit = r.data.find((s) => s.id === gameId);
     if (hit) return hit;
     if (!r.nextPageCursor) break;

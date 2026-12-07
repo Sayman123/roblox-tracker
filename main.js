@@ -1362,21 +1362,24 @@ ipcMain.handle('servers', async (_e, placeId) => {
 
 // stats of the public server I'm on right now (Roblox lists server FPS + the players' average ping),
 // sampled every poll while I'm in game so the Server-Finder can draw how the server was and is
-let myServ = null; // { gameId, points: [{ t, fps, ping, playing }], last, busy, notFound }
+let myServ = null; // { gameId, points: [{ t, fps, ping, playing }], max, found, last, busy, notFound }
 async function sampleMyServer(background) {
   const l = state.users[meId()]?.live;
   if (l?.type !== 2 || !l.gameId || !l.joinPlaceId) return null;
   if (myServ?.gameId !== l.gameId) myServ = { gameId: l.gameId, points: [] };
-  if (background && myServ.notFound) return null; // private server: don't keep searching every minute
-  if (myServ.last && Date.now() - myServ.last.time < 25000) return myServ.last;
+  if (background && myServ.notFound && !myServ.found) return null; // never found = private server: don't search every minute
+  if (myServ.last && Date.now() - myServ.last.time < (myServ.notFound ? 110000 : 25000)) return myServ.last; // missed: every 2nd minute
   if (myServ.busy) return myServ.busy;
   const m = myServ;
   m.busy = (async () => {
     const base = { gameName: l.gameName, placeId: l.joinPlaceId, universeId: l.universeId, time: Date.now() };
     try {
-      const s = await R.findServer(l.joinPlaceId, l.gameId);
+      // search from the end where the server was last seen: emptier servers sit at the end of the fullest-first list
+      const lp = m.points.at(-1);
+      const s = await R.findServer(l.joinPlaceId, l.gameId, lp && m.max && lp.playing < m.max / 2 ? 'Asc' : 'Desc');
       m.notFound = !s;
-      if (!s) return { ...base, notFound: true };
+      if (!s) return { ...base, notFound: true, seen: !!m.found };
+      m.found = true; m.max = s.maxPlayers;
       const r = { ...base, ...L.rateServer(s) };
       m.points.push({ t: base.time, fps: r.fps, ping: r.ping, playing: r.playing });
       if (m.points.length > 240) m.points.shift(); // ~4 h at one point a minute

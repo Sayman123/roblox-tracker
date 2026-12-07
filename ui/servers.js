@@ -25,7 +25,11 @@ function myServHtml() {
   if (!m) return '';
   const head = `<div class="k">🎮 ${T('Dein Server gerade', 'Your server right now')} · <b>${esc(m.gameName)}</b>${m.time ? ` · ${T('Stand', 'as of')} ${fmtTime(m.time)}` : ''}</div>`;
   if (m.error) return `<div class="mysrv">${head}<div class="none">${esc(m.error)}</div></div>`;
-  if (m.notFound) return `<div class="mysrv">${head}<div class="hint" style="margin:4px 0 0">${T('Dein Server steht nicht in der öffentlichen Liste: privater/VIP-Server, oder das Spiel hat so viele Server, dass die App ihn nicht findet.', "Your server isn't in the public list: a private/VIP server, or the game has so many servers that the app can't find it.")}</div></div>`;
+  if (m.notFound) return `<div class="mysrv">${head}<div class="hint" style="margin:4px 0 0">${m.seen
+    ? T('Dein Server ist gerade nicht auffindbar. Roblox gibt die Server nur als Liste nach Spielerzahl heraus und bremst nach ein paar Seiten. Bei Spielen mit tausenden Servern findet die App deinen nur, wenn er sehr voll oder sehr leer ist. Sie sucht alle 2 Minuten weiter.',
+      "Your server can't be found right now. Roblox only gives out the servers as a list sorted by player count and blocks after a few pages. In games with thousands of servers the app only finds yours when it is very full or very empty. It keeps looking every 2 minutes.")
+    : T('Dein Server steht nicht in der öffentlichen Liste: privater/VIP-Server, oder das Spiel hat so viele Server, dass die App ihn nicht findet.', "Your server isn't in the public list: a private/VIP server, or the game has so many servers that the app can't find it.")}</div>
+    ${m.history?.length ? servChart(m.history) : ''}</div>`;
   const say = m.problems.length ? m.problems.map((p) => p === 'fps'
       ? T(`⚠ <b>Server laggt:</b> nur ${fmtNum(m.fps)} FPS (60 = flüssig). Das liegt am Server, nicht an deinem PC.`, `⚠ <b>Server is lagging:</b> only ${fmtNum(m.fps)} FPS (60 = smooth). That's the server, not your PC.`)
       : T(`⚠ <b>Hoher Ping:</b> die Spieler dort haben im Schnitt ${m.ping} ms.`, `⚠ <b>High ping:</b> players there average ${m.ping} ms.`)).join('<br>')
