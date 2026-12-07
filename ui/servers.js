@@ -39,7 +39,19 @@ function myServHtml() {
       <span data-tip="${T('Durchschnittlicher Ping der Spieler auf diesem Server', 'Average ping of the players on this server')}">${m.ping != null ? m.ping + ' ms' : '– ms'}</span> ·
       ${m.playing}/${m.maxPlayers} ${T('Spieler', 'players')}</div>
     <div class="k">${say}</div>
+    ${servChart(m.history)}
     ${bad || m.label === 'Mittel' ? `<button class="btn primary" data-better style="margin-top:8px">${T('Besseren Server suchen', 'Find a better server')}</button>` : ''}</div>`;
+}
+
+function servChart(h = []) {
+  const pts = (k) => h.filter((p) => p[k] != null).map((p) => ({ t: p.t, v: p[k] }));
+  const fps = pts('fps'), ping = pts('ping');
+  if (fps.length < 2 && ping.length < 2) return `<div class="hint" style="margin:8px 0 0">${T('📈 Der Verlauf erscheint nach ein paar Minuten (die App misst jede Minute).', '📈 The history shows up after a few minutes (the app measures every minute).')}</div>`;
+  const hm = (t) => new Date(t).toLocaleTimeString(data.settings.lang === 'en' ? 'en-GB' : 'de-DE', { hour: '2-digit', minute: '2-digit' });
+  return `<div class="srvcharts">
+    ${fps.length >= 2 ? `<div><h3>${T('Server-FPS (60 = flüssig)', 'Server FPS (60 = smooth)')}</h3>${lineChart(fps, { label: 'FPS', unit: 'FPS', fmt: hm, lo: 0, hi: 60, w: 400, h: 150 })}</div>` : ''}
+    ${ping.length >= 2 ? `<div><h3>${T('Ping der Spieler', "Players' ping")}</h3>${lineChart(ping, { label: 'Ping', unit: 'ms', fmt: hm, lo: 0, w: 400, h: 150 })}</div>` : ''}
+  </div>`;
 }
 
 async function loadMyServer() {

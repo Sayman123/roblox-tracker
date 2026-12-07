@@ -187,6 +187,7 @@ async function poll() {
     }
     const events = L.applyPresence(state, pres, state.gameNames, Date.now());
     rememberMyServer();
+    sampleMyServer(true).catch(() => {});
     for (const e of events) {
       if (e.kind === 'online' && !firstPoll && lastEnd[e.userId] && (state.users[e.userId].added || 0) < lastEnd[e.userId]) {
         const d = L.comebackDays(lastEnd[e.userId], Date.now(), state.runDays);
@@ -1359,18 +1360,38 @@ ipcMain.handle('servers', async (_e, placeId) => {
   return { checked: raw.length, counts, servers: rated.slice(0, 60).map((s) => ({ ...s, friends: friends[s.id] || [] })), time: Date.now() };
 });
 
-// stats of the public server I'm on right now (Roblox lists server FPS + the players' average ping)
-ipcMain.handle('my-server', async () => {
+// stats of the public server I'm on right now (Roblox lists server FPS + the players' average ping),
+// sampled every poll while I'm in game so the Server-Finder can draw how the server was and is
+let myServ = null; // { gameId, points: [{ t, fps, ping, playing }], last, busy, notFound }
+async function sampleMyServer(background) {
   const l = state.users[meId()]?.live;
   if (l?.type !== 2 || !l.gameId || !l.joinPlaceId) return null;
-  const base = { gameName: l.gameName, placeId: l.joinPlaceId, universeId: l.universeId, time: Date.now() };
-  try {
-    const s = await R.findServer(l.joinPlaceId, l.gameId);
-    return s ? { ...base, ...L.rateServer(s) } : { ...base, notFound: true };
-  } catch (e) {
-    log('warn', 'own server stats failed', e);
-    return { ...base, error: e.status === 429 ? T('Roblox bremst gerade, gleich nochmal.', 'Roblox is rate limiting, trying again soon.') : T('Server-Daten gerade nicht abrufbar.', "Couldn't get the server data right now.") };
-  }
+  if (myServ?.gameId !== l.gameId) myServ = { gameId: l.gameId, points: [] };
+  if (background && myServ.notFound) return null; // private server: don't keep searching every minute
+  if (myServ.last && Date.now() - myServ.last.time < 25000) return myServ.last;
+  if (myServ.busy) return myServ.busy;
+  const m = myServ;
+  m.busy = (async () => {
+    const base = { gameName: l.gameName, placeId: l.joinPlaceId, universeId: l.universeId, time: Date.now() };
+    try {
+      const s = await R.findServer(l.joinPlaceId, l.gameId);
+      m.notFound = !s;
+      if (!s) return { ...base, notFound: true };
+      const r = { ...base, ...L.rateServer(s) };
+      m.points.push({ t: base.time, fps: r.fps, ping: r.ping, playing: r.playing });
+      if (m.points.length > 240) m.points.shift(); // ~4 h at one point a minute
+      return r;
+    } catch (e) {
+      log('warn', 'own server stats failed', e);
+      return { ...base, error: e.status === 429 ? T('Roblox bremst gerade, gleich nochmal.', 'Roblox is rate limiting, trying again soon.') : T('Server-Daten gerade nicht abrufbar.', "Couldn't get the server data right now.") };
+    }
+  })();
+  try { m.last = await m.busy; } finally { m.busy = null; }
+  return m.last;
+}
+ipcMain.handle('my-server', async () => {
+  const r = await sampleMyServer(false);
+  return r && { ...r, history: myServ.points };
 });
 
 ipcMain.handle('games', async (_e, days) => {

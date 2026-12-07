@@ -123,20 +123,20 @@ function bindWatchButtons(root) {
 
 // ---------- Item detail ----------
 /** Small line chart (with optional volume bars below). points: [{ t, v }] sorted by time. */
-function lineChart(points, { vols = [], label = T('Preis', 'Price'), unit = 'R$' } = {}) {
-  const W = 760, H = 220, L = 74, R = 14, TP = 12, B = vols.length ? 70 : 28;
+function lineChart(points, { vols = [], label = T('Preis', 'Price'), unit = 'R$', fmt = fmtDate, lo, hi, w = 760, h = 220 } = {}) {
+  const W = w, H = h, L = w < 500 ? 40 : 74, R = 14, TP = 12, B = vols.length ? 70 : 28;
   const t0 = points[0].t, t1 = points.at(-1).t;
-  const vmax = Math.max(...points.map((p) => p.v)) * 1.08, vmin = Math.min(...points.map((p) => p.v)) * 0.92;
+  const vmax = hi ?? Math.max(...points.map((p) => p.v)) * 1.08, vmin = lo ?? Math.min(...points.map((p) => p.v)) * 0.92;
   const x = (t) => L + ((t - t0) / (t1 - t0 || 1)) * (W - L - R);
   const y = (v) => TP + (1 - (v - vmin) / (vmax - vmin || 1)) * (H - TP - B);
   const grid = [0, 0.5, 1].map((f) => { const v = vmin + (vmax - vmin) * f; return `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="gl"/><text x="${L - 8}" y="${y(v) + 4}" class="ax" text-anchor="end">${fmtNum(Math.round(v))}</text>`; }).join('');
   const vm = Math.max(...vols.map((p) => p.v), 1);
   const bars = vols.map((p) => `<rect x="${x(p.t) - 1.5}" y="${H - 22 - (p.v / vm) * 36}" width="3" height="${(p.v / vm) * 36}" class="vol" data-tip="${esc(`${fmtDate(p.t)}: ${fmtNum(p.v)} ${T('verkauft', 'sold')}`)}"/>`).join('');
-  const dots = points.length <= 60 ? points.map((p) => `<g data-tip="${esc(`${fmtDate(p.t)}: ${fmtNum(p.v)} ${unit}`)}"><circle cx="${x(p.t)}" cy="${y(p.v)}" r="10" class="hit"/><circle cx="${x(p.t)}" cy="${y(p.v)}" r="3.5" class="vp"/></g>`).join('') : '';
+  const dots = points.length <= 60 ? points.map((p) => `<g data-tip="${esc(`${fmt(p.t)}: ${fmtNum(p.v)} ${unit}`)}"><circle cx="${x(p.t)}" cy="${y(p.v)}" r="10" class="hit"/><circle cx="${x(p.t)}" cy="${y(p.v)}" r="3.5" class="vp"/></g>`).join('') : '';
   return `<svg viewBox="0 0 ${W} ${H}" class="vchart" role="img" aria-label="${esc(T(`${label}-Verlauf`, `${label} history`))}">${grid}
     <polyline points="${points.map((p) => `${x(p.t)},${y(p.v)}`).join(' ')}" class="vl"/>${dots}${bars}
     ${vols.length ? `<text x="${L - 8}" y="${H - 22}" class="ax" text-anchor="end">${T('Verkäufe', 'Sales')}</text>` : ''}
-    <text x="${L}" y="${H - 4}" class="ax">${fmtDate(t0)}</text><text x="${W - R}" y="${H - 4}" class="ax" text-anchor="end">${fmtDate(t1)}</text></svg>`;
+    <text x="${L}" y="${H - 4}" class="ax">${fmt(t0)}</text><text x="${W - R}" y="${H - 4}" class="ax" text-anchor="end">${fmt(t1)}</text></svg>`;
 }
 
 async function renderMarketItem(main, err, id) {
