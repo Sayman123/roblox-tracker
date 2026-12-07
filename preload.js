@@ -60,6 +60,7 @@ contextBridge.exposeInMainWorld('api', {
   avatarHistory: call('avatar-history'),
   searchGames: call('search-games'),
   servers: call('servers'),
+  myServer: call('my-server'),
   copyLog: call('copy-log'),
   openLogs: call('open-logs'),
   onUpdate: (fn) => ipcRenderer.on('update', () => fn()),

@@ -1359,6 +1359,20 @@ ipcMain.handle('servers', async (_e, placeId) => {
   return { checked: raw.length, counts, servers: rated.slice(0, 60).map((s) => ({ ...s, friends: friends[s.id] || [] })), time: Date.now() };
 });
 
+// stats of the public server I'm on right now (Roblox lists server FPS + the players' average ping)
+ipcMain.handle('my-server', async () => {
+  const l = state.users[meId()]?.live;
+  if (l?.type !== 2 || !l.gameId || !l.joinPlaceId) return null;
+  const base = { gameName: l.gameName, placeId: l.joinPlaceId, universeId: l.universeId, time: Date.now() };
+  try {
+    const s = await R.findServer(l.joinPlaceId, l.gameId);
+    return s ? { ...base, ...L.rateServer(s) } : { ...base, notFound: true };
+  } catch (e) {
+    log('warn', 'own server stats failed', e);
+    return { ...base, error: e.status === 429 ? T('Roblox bremst gerade, gleich nochmal.', 'Roblox is rate limiting, trying again soon.') : T('Server-Daten gerade nicht abrufbar.', "Couldn't get the server data right now.") };
+  }
+});
+
 ipcMain.handle('games', async (_e, days) => {
   const now = Date.now(), from = now - (Number(days) || 7) * DAY;
   const users = Object.values(state.users);

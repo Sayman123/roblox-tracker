@@ -19,6 +19,37 @@ function serverRow(s, i) {
   </div>`;
 }
 
+// live stats of the server I'm on (refreshed every 30 s while this page is open)
+function myServHtml() {
+  const m = srv.mine;
+  if (!m) return '';
+  const head = `<div class="k">🎮 ${T('Dein Server gerade', 'Your server right now')} · <b>${esc(m.gameName)}</b>${m.time ? ` · ${T('Stand', 'as of')} ${fmtTime(m.time)}` : ''}</div>`;
+  if (m.error) return `<div class="mysrv">${head}<div class="none">${esc(m.error)}</div></div>`;
+  if (m.notFound) return `<div class="mysrv">${head}<div class="hint" style="margin:4px 0 0">${T('Dein Server steht nicht in der öffentlichen Liste: privater/VIP-Server, oder das Spiel hat so viele Server, dass die App ihn nicht findet.', "Your server isn't in the public list: a private/VIP server, or the game has so many servers that the app can't find it.")}</div></div>`;
+  const say = m.problems.length ? m.problems.map((p) => p === 'fps'
+      ? T(`⚠ <b>Server laggt:</b> nur ${fmtNum(m.fps)} FPS (60 = flüssig). Das liegt am Server, nicht an deinem PC.`, `⚠ <b>Server is lagging:</b> only ${fmtNum(m.fps)} FPS (60 = smooth). That's the server, not your PC.`)
+      : T(`⚠ <b>Hoher Ping:</b> die Spieler dort haben im Schnitt ${m.ping} ms.`, `⚠ <b>High ping:</b> players there average ${m.ping} ms.`)).join('<br>')
+    : m.label === 'Mittel' ? T('Server läuft okay, aber nicht ganz rund.', 'Server runs OK, but not perfectly smooth.')
+    : m.fps == null && m.ping == null ? T('Roblox meldet für diesen Server gerade keine Werte.', 'Roblox reports no values for this server right now.')
+    : T('✓ Server läuft flüssig.', '✓ Server runs smoothly.');
+  const bad = m.label === 'Schlecht' || m.problems.length;
+  return `<div class="mysrv ${bad ? 'bad' : ''}">${head}
+    <div class="bigq"><span class="qual ${QUALITY[m.label]}">${qName(m.label)}</span>
+      <span data-tip="${T('Server-FPS: 60 = läuft flüssig, darunter ruckelt der Server', 'Server FPS: 60 = runs smoothly, below that the server stutters')}">${m.fps != null ? fmtNum(m.fps) + ' FPS' : '– FPS'}</span> ·
+      <span data-tip="${T('Durchschnittlicher Ping der Spieler auf diesem Server', 'Average ping of the players on this server')}">${m.ping != null ? m.ping + ' ms' : '– ms'}</span> ·
+      ${m.playing}/${m.maxPlayers} ${T('Spieler', 'players')}</div>
+    <div class="k">${say}</div>
+    ${bad || m.label === 'Mittel' ? `<button class="btn primary" data-better style="margin-top:8px">${T('Besseren Server suchen', 'Find a better server')}</button>` : ''}</div>`;
+}
+
+async function loadMyServer() {
+  if (srv.mineBusy) return;
+  srv.mineBusy = true;
+  try { srv.mine = await api.myServer(); } finally { srv.mineBusy = false; }
+  const box = $('#myserv');
+  if (box) box.innerHTML = myServHtml();
+}
+
 async function renderServers(main, err) {
   if (srv.picks == null) { srv.picks = []; api.serverGames().then((p) => { srv.picks = Array.isArray(p) ? p : []; if (view.sel === 'servers') renderServers(main, err); }); }
   const g = view.serverGame;
@@ -27,6 +58,7 @@ async function renderServers(main, err) {
   main.innerHTML = err + `
     <h1 style="margin:0 0 4px;font-size:22px">Server-Finder</h1>
     <div class="hint" style="color:var(--muted);margin-bottom:14px">${T('Spiel aussuchen, und die App sucht unter den öffentlichen Servern den mit dem besten Ping und dem stabilsten Lauf.', 'Pick a game, and the app finds the public server with the best ping and the most stable performance.')}</div>
+    <div id="myserv">${myServHtml()}</div>
     <form id="gsearch" class="whrow" style="margin-bottom:10px" autocomplete="off">
       <input id="gq" type="search" placeholder="${T('Spiel suchen, z. B. Blox Fruits', 'Search a game, e.g. Blox Fruits')}" value="${esc(srv.q || '')}" aria-label="${T('Spiel suchen', 'Search a game')}" style="flex:1">
       <button class="btn primary" type="submit">${T('Suchen', 'Search')}</button>
@@ -61,6 +93,15 @@ async function renderServers(main, err) {
       </div>` : `<div class="card" style="margin-top:16px"><div class="none">${T('Wähle oben ein Spiel aus.', 'Pick a game above.')}</div></div>`}
     ${rejoinHtml(data, T).replace('class="rejoin"', 'class="rejoin" style="margin-top:16px"')}`;
 
+  $('#myserv').onclick = (e) => {
+    if (!e.target.closest('[data-better]') || !srv.mine) return;
+    view.serverGame = { placeId: srv.mine.placeId, name: srv.mine.gameName, icon: null };
+    loadServers(main, err);
+  };
+  if (!srv.mineTimer) {
+    loadMyServer();
+    srv.mineTimer = setInterval(() => { if (view.sel !== 'servers') { clearInterval(srv.mineTimer); srv.mineTimer = null; return; } loadMyServer(); }, 30000);
+  }
   $('#gsearch').addEventListener('submit', async (e) => {
     e.preventDefault();
     srv.q = $('#gq').value.trim();

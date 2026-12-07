@@ -333,6 +333,18 @@ function compactSessions(sessions, cutoff) {
   return { sessions: [...Object.values(blocks).sort((a, b) => a.start - b.start), ...keep], old };
 }
 
+/** Rates one server (see rateServers) and names its problem: fps = server stutters, ping = players lag. */
+function rateServer(s) {
+  const ping = Number.isFinite(s.ping) && s.ping > 0 ? Math.round(s.ping) : null;
+  const fps = Number.isFinite(s.fps) ? Math.min(60, s.fps) : null;
+  const score = (ping ?? 200) + (60 - (fps ?? 45)) * 15 + (s.playing === 0 ? 40 : 0); // empty: values not meaningful
+  const label = ping != null && fps != null && ping < 80 && fps >= 58 ? 'Sehr gut'
+    : ping != null && fps != null && ping < 150 && fps >= 55 ? 'Gut'
+    : ping != null && fps != null && ping < 250 && fps >= 45 ? 'Mittel' : 'Schlecht';
+  const problems = [...(fps != null && fps < 45 ? ['fps'] : []), ...(ping != null && ping >= 250 ? ['ping'] : [])];
+  return { id: s.id, playing: s.playing, maxPlayers: s.maxPlayers, ping, fps: fps == null ? null : Math.round(fps * 10) / 10, score: Math.round(score), label, problems };
+}
+
 /**
  * Rates public servers: lower score = better. Ping is Roblox's average ping of the players on that server,
  * fps shows how smoothly the server runs (60 = perfect). Full servers are dropped.
@@ -340,15 +352,7 @@ function compactSessions(sessions, cutoff) {
 function rateServers(servers) {
   return servers
     .filter((s) => s.playing < s.maxPlayers)
-    .map((s) => {
-      const ping = Number.isFinite(s.ping) && s.ping > 0 ? Math.round(s.ping) : null;
-      const fps = Number.isFinite(s.fps) ? Math.min(60, s.fps) : null;
-      const score = (ping ?? 200) + (60 - (fps ?? 45)) * 15 + (s.playing === 0 ? 40 : 0); // empty: values not meaningful
-      const label = ping != null && fps != null && ping < 80 && fps >= 58 ? 'Sehr gut'
-        : ping != null && fps != null && ping < 150 && fps >= 55 ? 'Gut'
-        : ping != null && fps != null && ping < 250 && fps >= 45 ? 'Mittel' : 'Schlecht';
-      return { id: s.id, playing: s.playing, maxPlayers: s.maxPlayers, ping, fps: fps == null ? null : Math.round(fps * 10) / 10, score: Math.round(score), label };
-    })
+    .map(rateServer)
     .sort((a, b) => a.score - b.score);
 }
 
@@ -739,4 +743,4 @@ function releaseNotes(body, lang) {
   return ((lang === 'en' && en ? en[1] : de) || '').trim().slice(0, 1200);
 }
 
-module.exports = { comebackDays, gameStats, dayTotals, strongEdges, findGroups, addPlayerPoint, busyHours, badgeRanking, releaseNotes, newBadges, addCount, friendDiff, weekHeatmap, massDrop, toCsv, applyPresence, timeByGame, totals, daySegments, hourProfile, diffProfile, togetherGroups, newTogether, addValuePoint, parseNames, avatarSignature, rateServers, weekStart, addDays, weekDays, records, weeklyRecap, firstToday, recapDue, predictOnline, activityTrend, missingPerson, detectGameUpdates, pairTogether, parseRolimons, dayKey, priceChange, findDrops, findDeals, watchAlerts, ownItemAlerts, isNewer, gamesOverview, weekTotals, lastSeen, longestStretches, togetherTime, addTogether, mergeTogether, compactSessions, WEBHOOK_RE, MIN };
+module.exports = { rateServer, comebackDays, gameStats, dayTotals, strongEdges, findGroups, addPlayerPoint, busyHours, badgeRanking, releaseNotes, newBadges, addCount, friendDiff, weekHeatmap, massDrop, toCsv, applyPresence, timeByGame, totals, daySegments, hourProfile, diffProfile, togetherGroups, newTogether, addValuePoint, parseNames, avatarSignature, rateServers, weekStart, addDays, weekDays, records, weeklyRecap, firstToday, recapDue, predictOnline, activityTrend, missingPerson, detectGameUpdates, pairTogether, parseRolimons, dayKey, priceChange, findDrops, findDeals, watchAlerts, ownItemAlerts, isNewer, gamesOverview, weekTotals, lastSeen, longestStretches, togetherTime, addTogether, mergeTogether, compactSessions, WEBHOOK_RE, MIN };

@@ -502,3 +502,10 @@ test('together: different known servers are not together', () => {
   assert.strictEqual(L.pairTogether([...s.sessions, other], 0, 20 * M)[0].ms, 10 * M);
   assert.strictEqual(L.togetherTime([...s.sessions, other], 8, 0, 20 * M)[0].ms, 10 * M);
 });
+
+test('rateServer: names fps and ping problems, keeps full servers', () => {
+  const r = L.rateServer({ id: 'x', playing: 12, maxPlayers: 12, ping: 300, fps: 30 });
+  assert.deepStrictEqual(r.problems, ['fps', 'ping']);
+  assert.strictEqual(r.label, 'Schlecht');
+  assert.deepStrictEqual(L.rateServer({ id: 'y', playing: 5, maxPlayers: 12, ping: 50, fps: 60 }).problems, []);
+});

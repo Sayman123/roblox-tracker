@@ -140,6 +140,19 @@ async function getServers(placeId, pages = 3) {
   return out;
 }
 
+/** One public server by id (full ones included), searching up to `pages` x 100; null if not found (private or too far back). */
+async function findServer(placeId, gameId, pages = 5) {
+  let cursor = '';
+  for (let p = 0; p < pages; p++) {
+    const r = await req(`https://games.roblox.com/v1/games/${placeId}/servers/Public?sortOrder=Desc&limit=100${cursor ? '&cursor=' + encodeURIComponent(cursor) : ''}`);
+    const hit = r.data.find((s) => s.id === gameId);
+    if (hit) return hit;
+    if (!r.nextPageCursor) break;
+    cursor = r.nextPageCursor;
+  }
+  return null;
+}
+
 // ---------- Market ----------
 /** All classic limiteds with value, demand and trend from Rolimons (public item API, no login). */
 async function getRolimons() {
@@ -372,4 +385,4 @@ async function getSocialCounts(id) {
   return { friends: f.count, followers: fo.count };
 }
 
-module.exports = { getBios, unfriend, getUserBadges, getUserBadgeIds, getBadge, getBadgeIcons, getSocialCounts, getResaleData, getClassicCollectibleIds, getRolimons, getCatalogDetails, searchNewCollectibles, getAssetThumbs, searchGames, getServers, getGamesBasic, getAvatars, getGameIcons, setAuth, getAuthUser, getFriendIds, findUsers, getGameInfo, getPresence, getUsers, getThumbs, getGameNames, getProfile, getCollectibles };
+module.exports = { getBios, unfriend, getUserBadges, getUserBadgeIds, getBadge, getBadgeIcons, getSocialCounts, getResaleData, getClassicCollectibleIds, getRolimons, getCatalogDetails, searchNewCollectibles, getAssetThumbs, searchGames, getServers, findServer, getGamesBasic, getAvatars, getGameIcons, setAuth, getAuthUser, getFriendIds, findUsers, getGameInfo, getPresence, getUsers, getThumbs, getGameNames, getProfile, getCollectibles };
