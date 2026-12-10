@@ -98,8 +98,9 @@ async function getAvatars(ids) {
 async function getBios(ids) {
   const out = {};
   for (const c of chunks(ids, 5)) {
-    const res = await Promise.allSettled(c.map((id) => req(`https://users.roblox.com/v1/users/${id}`)));
-    res.forEach((x, i) => { if (x.status === 'fulfilled' && typeof x.value?.description === 'string') out[c[i]] = x.value.description.trim(); });
+    // users/v1/users/{id} dropped "description" in Dec 2026; the profile page API still has it (needs the login)
+    const res = await Promise.allSettled(c.map((id) => post('https://apis.roblox.com/profile-platform-api/v1/profiles/get', { profileId: String(id), profileType: 'User', components: [{ component: 'About' }], includeComponentOrdering: false })));
+    res.forEach((x, i) => { const a = x.status === 'fulfilled' && x.value?.components?.About; if (a) out[c[i]] = String(a.description ?? '').trim(); });
   }
   return out;
 }
