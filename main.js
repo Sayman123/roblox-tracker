@@ -295,11 +295,16 @@ async function checkBadges() {
 async function checkCounts() {
   state.social ??= {};
   const today = L.dayKey(Date.now());
-  const due = Object.values(state.users).filter((u) => state.social[u.id]?.counts?.at(-1)?.d !== today).slice(0, COUNT_CHECKS_PER_ROUND);
+  const due = Object.values(state.users).filter((u) => state.social[u.id]?.counts?.at(-1)?.d !== today && state.social[u.id]?.gone !== today).slice(0, COUNT_CHECKS_PER_ROUND);
   for (const u of due) {
     const so = (state.social[u.id] ??= { counts: [] });
     let c;
-    try { c = await R.getSocialCounts(u.id); } catch (e) { log('warn', 'friend count failed', e); return; } // probably rate limited: next round
+    try { c = await R.getSocialCounts(u.id); } catch (e) {
+      // 400 = "target user is invalid": banned or deleted account, try again tomorrow
+      if (e.status === 400) { so.gone = today; log('info', 'friend count: account banned or deleted, skipped today'); continue; }
+      log('warn', 'friend count failed', e); return; // probably rate limited: next round
+    }
+    delete so.gone;
     const prevFriends = so.counts.at(-1)?.f;
     L.addCount(so.counts, Date.now(), c.friends, c.followers);
     if (!loggedIn() || c.friends === prevFriends && so.friends) continue;
@@ -1349,6 +1354,7 @@ ipcMain.handle('servers', async (_e, placeId) => {
   const p = Number(placeId);
   if (!Number.isInteger(p) || p <= 0) return { error: T('Ungültiges Spiel.', 'Invalid game.') };
   let raw;
+  serverSearchUntil = Date.now() + 120000;
   try { raw = await R.getServers(p); } catch (e) {
     log('warn', 'server list failed', e);
     return { error: e.status === 429 ? T('Roblox bremst gerade. In einer Minute nochmal versuchen.', 'Roblox is rate limiting. Try again in a minute.') : T('Serverliste konnte nicht geladen werden.', "Couldn't load the server list.") };
@@ -1362,11 +1368,13 @@ ipcMain.handle('servers', async (_e, placeId) => {
 
 // stats of the public server I'm on right now (Roblox lists server FPS + the players' average ping),
 // sampled every poll while I'm in game so the Server-Finder can draw how the server was and is
+let serverSearchUntil = 0;
 let myServ = null; // { gameId, points: [{ t, fps, ping, playing }], max, found, last, busy, notFound }
 async function sampleMyServer(background) {
   const l = state.users[meId()]?.live;
   if (l?.type !== 2 || !l.gameId || !l.joinPlaceId) return null;
   if (myServ?.gameId !== l.gameId) myServ = { gameId: l.gameId, points: [] };
+  if (background && Date.now() < serverSearchUntil) return null; // the user is searching servers: leave Roblox's rate limit to that
   if (background && myServ.notFound && !myServ.found) return null; // never found = private server: don't search every minute
   if (myServ.last && Date.now() - myServ.last.time < (myServ.notFound ? 110000 : 25000)) return myServ.last; // missed: every 2nd minute
   if (myServ.busy) return myServ.busy;
