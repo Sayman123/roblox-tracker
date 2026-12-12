@@ -31,7 +31,8 @@ function hopHtml() {
   const end = h.running ? `<button class="btn" id="hopStop">${T('Abbrechen', 'Cancel')}</button>`
     : h.found ? `<b>${T(`✓ Du bist auf einem Server in ${locText(h.found)}, ohne Freunde.`, `✓ You're on a server in ${locText(h.found)}, no friends there.`)}</b>`
     : h.stopped ? T('Abgebrochen.', 'Cancelled.')
-    : T('Kein Europa-Server gefunden. Neu laden und nochmal versuchen, oder „Schnell beitreten“.', 'No Europe server found. Reload and try again, or use "Quick join".');
+    : `${h.loading ? T('Lade frische Serverliste…', 'Loading a fresh server list…') : h.steps.length ? T('Kein Europa-Server gefunden.', 'No Europe server found.') : T('Gerade kein passender Server in der Liste (ohne Freunde, mindestens 3 Plätze frei).', 'No suitable server in the list right now (no friends, at least 3 free slots).')}
+       <button class="btn primary" id="hopMore" style="margin-left:8px" ${h.loading ? 'disabled' : ''}>${T(`Weitere ${HOP_MAX} versuchen`, `Try ${HOP_MAX} more`)}</button>`;
   return `<div class="hopbox">${rows}<div style="margin-top:6px">${end}</div></div>`;
 }
 function renderHop() {
@@ -40,19 +41,31 @@ function renderHop() {
   box.innerHTML = hopHtml();
   if ($('#euroHop')) $('#euroHop').disabled = !!srv.hop?.running;
   $('#hopStop')?.addEventListener('click', () => { srv.hop.running = false; srv.hop.stopped = true; renderHop(); });
+  $('#hopMore')?.addEventListener('click', () => euroHop(true));
 }
-async function euroHop() {
+async function euroHop(more) {
   const placeId = view.serverGame.placeId;
-  const cands = (srv.data?.servers || []).filter((s) => !s.friends.length && s.label !== 'Schlecht' && !srv.tried.has(s.id)).slice(0, HOP_MAX);
-  const h = srv.hop = { steps: [], running: true };
-  for (const [n, s] of cands.entries()) {
+  let h = srv.hop;
+  if (more && h) {
+    // a fresh list: servers fill up and close while we hop; already tried ones stay skipped
+    Object.assign(h, { loading: true, stopped: false });
+    renderHop();
+    const fresh = await api.servers(placeId);
+    if (srv.hop !== h) return; // another game was picked meanwhile
+    if (fresh?.servers) srv.data = fresh;
+    h.loading = false;
+  } else h = srv.hop = { steps: [] };
+  h.running = true;
+  // at least 3 free slots: a full server puts you in Roblox's queue instead of joining
+  const cands = (srv.data?.servers || []).filter((s) => !s.friends.length && s.label !== 'Schlecht' && s.maxPlayers - s.playing >= 3 && !srv.tried.has(s.id)).slice(0, HOP_MAX);
+  for (const s of cands) {
     if (!h.running) break;
-    const st = { n: n + 1, loc: null };
+    const st = { n: h.steps.length + 1, loc: null };
     h.steps.push(st);
     srv.tried.add(s.id);
     renderHop();
     api.joinServer(placeId, s.id);
-    for (let w = 0; w < 30 && h.running; w++) { // Roblox needs a few seconds to start and connect; give up after 90 s
+    for (let w = 0; w < 10 && h.running; w++) { // Roblox needs a few seconds to start and connect; give up after 30 s
       await new Promise((r) => setTimeout(r, 3000));
       st.loc = await api.serverLocation(s.id);
       if (st.loc && !st.loc.pending) break;
@@ -136,7 +149,7 @@ async function renderServers(main, err) {
           <div><b>${T('⚡ Bester Ping für dich', '⚡ Best ping for you')}</b>
             <div class="k">${T('Roblox sucht selbst einen Server in deiner Nähe aus (z. B. Europa), schickt dich aber gern zu Freunden. Der Ping in der Liste unten ist der Ping der Spieler dort, nicht deiner: Ein US-Server voller Amerikaner sieht dort gut aus, du hast aber 200 ms+.', "Roblox itself picks a server near you (e.g. Europe), but often puts you with friends. The ping in the list below is the ping of the players there, not yours: a US server full of Americans looks good there, but you get 200 ms+.")}</div></div>
           <div class="qjbtns"><button class="btn primary" id="quickJoin">${T('Schnell beitreten', 'Quick join')}</button>
-            <button class="btn" id="euroHop" ${!d?.servers?.length || srv.hop?.running ? 'disabled' : ''} data-tip="${T(`Tritt Servern ohne deine Freunde nacheinander bei (höchstens ${HOP_MAX}) und hört auf, sobald einer in Europa steht. Jeder Versuch dauert etwa 15–30 Sekunden.`, `Joins servers without your friends one after another (at most ${HOP_MAX}) and stops as soon as one is in Europe. Each try takes about 15–30 seconds.`)}">${T('Europa-Server ohne Freunde', 'Europe server, no friends')}</button></div>
+            <button class="btn" id="euroHop" ${!d?.servers?.length || srv.hop?.running ? 'disabled' : ''} data-tip="${T(`Tritt Servern ohne deine Freunde nacheinander bei (höchstens ${HOP_MAX}) und hört auf, sobald einer in Europa steht. Nur Server mit mindestens 3 freien Plätzen, damit du nicht in eine Warteschlange kommst. Jeder Versuch dauert bis zu 30 Sekunden.`, `Joins servers without your friends one after another (at most ${HOP_MAX}) and stops as soon as one is in Europe. Only servers with at least 3 free slots, so you don't end up in a queue. Each try takes up to 30 seconds.`)}">${T('Europa-Server ohne Freunde', 'Europe server, no friends')}</button></div>
         </div>
         <div id="hop">${hopHtml()}</div>
         ${d?.error ? `<div class="none">${esc(d.error)}</div>` : ''}
@@ -185,6 +198,7 @@ async function renderServers(main, err) {
   $('#sreload')?.addEventListener('click', () => loadServers(main, err));
   $('#quickJoin')?.addEventListener('click', () => api.joinGame(view.serverGame.placeId));
   $('#euroHop')?.addEventListener('click', () => { $('#euroHop').disabled = true; euroHop(); });
+  $('#hopMore')?.addEventListener('click', () => euroHop(true));
   $('#hopStop')?.addEventListener('click', () => { srv.hop.running = false; srv.hop.stopped = true; renderHop(); });
   // joining itself is handled by the global [data-join] handler; here we only remember which servers were tried
   main.querySelectorAll('[data-idx]').forEach((b) => b.addEventListener('click', () => {
