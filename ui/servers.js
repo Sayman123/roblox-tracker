@@ -19,11 +19,57 @@ function serverRow(s, i) {
   </div>`;
 }
 
+const regionName = (cc) => { try { return new Intl.DisplayNames([data.settings.lang === 'en' ? 'en' : 'de'], { type: 'region' }).of(cc); } catch { return cc; } };
+const locText = (l) => (!l ? '' : l.pending ? T('Standort wird ermittelt…', 'Finding location…') : l.unknown ? T('Standort unbekannt', 'Location unknown') : `${esc(l.city)}, ${esc(regionName(l.cc))}`);
+
+// "Europe server without friends": join servers from the list one by one and read where each stands from Roblox's log
+const HOP_MAX = 8;
+function hopHtml() {
+  const h = srv.hop;
+  if (!h) return '';
+  const rows = h.steps.map((st) => `<div>${T('Versuch', 'Try')} ${st.n}: ${st.loc && !st.loc.pending ? `${st.loc.eu ? '✓' : '✗'} ${locText(st.loc)}` : st.failed ? T('✗ kein Beitritt erkannt', '✗ no join detected') : T('tritt bei…', 'joining…')}</div>`).join('');
+  const end = h.running ? `<button class="btn" id="hopStop">${T('Abbrechen', 'Cancel')}</button>`
+    : h.found ? `<b>${T(`✓ Du bist auf einem Server in ${locText(h.found)}, ohne Freunde.`, `✓ You're on a server in ${locText(h.found)}, no friends there.`)}</b>`
+    : h.stopped ? T('Abgebrochen.', 'Cancelled.')
+    : T('Kein Europa-Server gefunden. Neu laden und nochmal versuchen, oder „Schnell beitreten“.', 'No Europe server found. Reload and try again, or use "Quick join".');
+  return `<div class="hopbox">${rows}<div style="margin-top:6px">${end}</div></div>`;
+}
+function renderHop() {
+  const box = $('#hop');
+  if (!box) return;
+  box.innerHTML = hopHtml();
+  if ($('#euroHop')) $('#euroHop').disabled = !!srv.hop?.running;
+  $('#hopStop')?.addEventListener('click', () => { srv.hop.running = false; srv.hop.stopped = true; renderHop(); });
+}
+async function euroHop() {
+  const placeId = view.serverGame.placeId;
+  const cands = (srv.data?.servers || []).filter((s) => !s.friends.length && s.label !== 'Schlecht' && !srv.tried.has(s.id)).slice(0, HOP_MAX);
+  const h = srv.hop = { steps: [], running: true };
+  for (const [n, s] of cands.entries()) {
+    if (!h.running) break;
+    const st = { n: n + 1, loc: null };
+    h.steps.push(st);
+    srv.tried.add(s.id);
+    renderHop();
+    api.joinServer(placeId, s.id);
+    for (let w = 0; w < 30 && h.running; w++) { // Roblox needs a few seconds to start and connect; give up after 90 s
+      await new Promise((r) => setTimeout(r, 3000));
+      st.loc = await api.serverLocation(s.id);
+      if (st.loc && !st.loc.pending) break;
+    }
+    if (!st.loc || st.loc.pending) st.failed = true;
+    renderHop();
+    if (st.loc?.eu) { h.found = st.loc; break; }
+  }
+  h.running = false;
+  renderHop();
+}
+
 // live stats of the server I'm on (refreshed every 30 s while this page is open)
 function myServHtml() {
   const m = srv.mine;
   if (!m) return '';
-  const head = `<div class="k">🎮 ${T('Dein Server gerade', 'Your server right now')} · <b>${esc(m.gameName)}</b>${m.time ? ` · ${T('Stand', 'as of')} ${fmtTime(m.time)}` : ''}</div>`;
+  const head = `<div class="k">🎮 ${T('Dein Server gerade', 'Your server right now')} · <b>${esc(m.gameName)}</b>${m.loc ? ` · 📍 <b>${locText(m.loc)}</b>` : ''}${m.time ? ` · ${T('Stand', 'as of')} ${fmtTime(m.time)}` : ''}</div>`;
   if (m.error) return `<div class="mysrv">${head}<div class="none">${esc(m.error)}</div></div>`;
   if (m.notFound) return `<div class="mysrv">${head}<div class="hint" style="margin:4px 0 0">${m.seen
     ? T('Dein Server ist gerade nicht auffindbar. Roblox gibt die Server nur als Liste nach Spielerzahl heraus und bremst nach ein paar Seiten. Bei Spielen mit tausenden Servern findet die App deinen nur, wenn er sehr voll oder sehr leer ist. Sie sucht alle 2 Minuten weiter.',
@@ -88,9 +134,11 @@ async function renderServers(main, err) {
           <button class="btn" id="sreload" ${srv.loading ? 'disabled' : ''}>${T('Neu laden', 'Reload')}</button></div>
         <div class="quickjoin">
           <div><b>${T('⚡ Bester Ping für dich', '⚡ Best ping for you')}</b>
-            <div class="k">${T('Roblox sucht selbst einen Server in deiner Nähe aus (z. B. Europa). Der Ping in der Liste unten ist der Ping der Spieler dort, nicht deiner: Ein US-Server voller Amerikaner sieht dort gut aus, du hast aber 200 ms+.', "Roblox itself picks a server near you (e.g. Europe). The ping in the list below is the ping of the players there, not yours: a US server full of Americans looks good there, but you get 200 ms+.")}</div></div>
-          <button class="btn primary" id="quickJoin">${T('Schnell beitreten', 'Quick join')}</button>
+            <div class="k">${T('Roblox sucht selbst einen Server in deiner Nähe aus (z. B. Europa), schickt dich aber gern zu Freunden. Der Ping in der Liste unten ist der Ping der Spieler dort, nicht deiner: Ein US-Server voller Amerikaner sieht dort gut aus, du hast aber 200 ms+.', "Roblox itself picks a server near you (e.g. Europe), but often puts you with friends. The ping in the list below is the ping of the players there, not yours: a US server full of Americans looks good there, but you get 200 ms+.")}</div></div>
+          <div class="qjbtns"><button class="btn primary" id="quickJoin">${T('Schnell beitreten', 'Quick join')}</button>
+            <button class="btn" id="euroHop" ${!d?.servers?.length || srv.hop?.running ? 'disabled' : ''} data-tip="${T(`Tritt Servern ohne deine Freunde nacheinander bei (höchstens ${HOP_MAX}) und hört auf, sobald einer in Europa steht. Jeder Versuch dauert etwa 15–30 Sekunden.`, `Joins servers without your friends one after another (at most ${HOP_MAX}) and stops as soon as one is in Europe. Each try takes about 15–30 seconds.`)}">${T('Europa-Server ohne Freunde', 'Europe server, no friends')}</button></div>
         </div>
+        <div id="hop">${hopHtml()}</div>
         ${d?.error ? `<div class="none">${esc(d.error)}</div>` : ''}
         ${best ? `
           <div class="bestsrv">
@@ -136,6 +184,8 @@ async function renderServers(main, err) {
   }));
   $('#sreload')?.addEventListener('click', () => loadServers(main, err));
   $('#quickJoin')?.addEventListener('click', () => api.joinGame(view.serverGame.placeId));
+  $('#euroHop')?.addEventListener('click', () => { $('#euroHop').disabled = true; euroHop(); });
+  $('#hopStop')?.addEventListener('click', () => { srv.hop.running = false; srv.hop.stopped = true; renderHop(); });
   // joining itself is handled by the global [data-join] handler; here we only remember which servers were tried
   main.querySelectorAll('[data-idx]').forEach((b) => b.addEventListener('click', () => {
     srv.last = Number(b.dataset.idx);
@@ -154,6 +204,8 @@ async function renderServers(main, err) {
 }
 
 async function loadServers(main, err) {
+  if (srv.hop) srv.hop.running = false;
+  srv.hop = null;
   srv.tried = new Set();
   srv.last = null;
   srv.loading = true;

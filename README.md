@@ -24,7 +24,7 @@ The app runs quietly next to the clock in the taskbar and checks every minute wh
 | 📊 **Stats** | Playtime per day and game, timeline, records and streaks, week heatmap, friends and follower history, prediction of when someone comes online. |
 | 👤 **Profiles** | Avatar history with pictures, name and bio changes, groups, own games, inventory with limiteds, mutual friends. |
 | 🗓️ **My week** | Your own playtime per week and which games you played the most. |
-| 🕹️ **Games & server finder** | What your people play, game updates, and a server finder (quick join to a server near you, servers rated by smoothness), and shows live whether your own server is lagging (server FPS and ping, with a graph). |
+| 🕹️ **Games & server finder** | What your people play, game updates, and a server finder (quick join to a server near you, "Europe server without friends" search, servers rated by smoothness), and shows live whether your own server is lagging (server FPS and ping, with a graph). |
 | 💎 **Market** | Your limiteds with value and RAP, price drops, cheap offers, new items in the catalog and a watchlist with price alarm. Hints only, no buying advice. |
 | 🕸️ **Friend circle** | Who plays with whom, shown as a network. Plus the best time to catch everyone online. |
 | 👥 **Friends list** | Import your Roblox friends with one click, or tick several and remove them on Roblox at once (with a filter for people not seen in weeks). Get an alert when someone is no longer in your friends list. |
@@ -74,7 +74,7 @@ Die App läuft leise neben der Uhr in der Taskleiste und prüft jede Minute, wer
 | 📊 **Statistiken** | Spielzeit pro Tag und Spiel, Zeitleiste, Rekorde und Serien, Wochen-Heatmap, Freunde- und Follower-Verlauf, Vorhersage, wann jemand online kommt. |
 | 👤 **Profile** | Avatar-Verlauf mit Bildern, Namens- und Beschreibungsänderungen, Gruppen, eigene Spiele, Inventar mit Limiteds, gemeinsame Freunde. |
 | 🗓️ **Meine Woche** | Deine eigene Spielzeit pro Woche und welche Spiele du am meisten gespielt hast. |
-| 🕹️ **Spiele & Server-Finder** | Was deine Leute spielen, Spiel-Updates, und ein Server-Finder (Schnell beitreten auf einen Server in deiner Nähe, Server nach flüssigem Lauf bewertet) und live zeigt, ob dein eigener Server laggt (Server-FPS und Ping, mit Verlaufsgraph). |
+| 🕹️ **Spiele & Server-Finder** | Was deine Leute spielen, Spiel-Updates, und ein Server-Finder (Schnell beitreten auf einen Server in deiner Nähe, Suche nach „Europa-Server ohne Freunde“, Server nach flüssigem Lauf bewertet) und live zeigt, ob dein eigener Server laggt (Server-FPS und Ping, mit Verlaufsgraph). |
 | 💎 **Markt** | Deine Limiteds mit Wert und RAP, Preisstürze, günstige Angebote, neue Items im Katalog und eine Merkliste mit Preis-Alarm. Nur Hinweise, keine Kaufempfehlung. |
 | 🕸️ **Freundeskreis** | Wer spielt mit wem: als Netz dargestellt. Dazu die beste Uhrzeit, um alle online zu erwischen. |
 | 👥 **Freundesliste** | Roblox-Freunde mit einem Klick importieren, oder mehrere abhaken und auf einmal auf Roblox entfernen (mit Filter für Leute, die seit Wochen nicht online waren). Meldung, wenn jemand nicht mehr in deiner Freundesliste ist. |

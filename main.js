@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const R = require('./roblox');
 const L = require('./logic');
+const GEO = require('./servergeo');
 const { log, tail, dir: logDir, init: initLog } = require('./log');
 process.on('uncaughtException', (e) => log('error', 'uncaught', e.stack || e));
 process.on('unhandledRejection', (e) => log('error', 'unhandled', e?.stack || e));
@@ -1402,8 +1403,31 @@ async function sampleMyServer(background) {
 }
 ipcMain.handle('my-server', async () => {
   const r = await sampleMyServer(false);
-  return r && { ...r, history: myServ.points };
+  return r && { ...r, history: myServ.points, loc: serverLocation(myServ.gameId) };
 });
+
+// Where a server stands: Roblox's own client log on this PC notes the public address it connected to after
+// "Joining game '<server id>'". Read only, newest logs first; resolved locations are kept for the session.
+const locCache = new Map();
+function serverLocation(gameId) {
+  if (locCache.has(gameId)) return locCache.get(gameId);
+  const dir = path.join(process.env.LOCALAPPDATA || '', 'Roblox', 'logs');
+  let files;
+  try { files = fs.readdirSync(dir).filter((f) => f.endsWith('.log')).map((f) => ({ f, t: fs.statSync(path.join(dir, f)).mtimeMs })).sort((a, b) => b.t - a.t).slice(0, 4); } catch { return null; }
+  for (const { f } of files) {
+    let text;
+    try { text = fs.readFileSync(path.join(dir, f), 'latin1'); } catch { continue; }
+    const i = text.lastIndexOf(`Joining game '${gameId}'`);
+    if (i < 0) continue;
+    const m = /Connection accepted from (\d+\.\d+\.\d+\.\d+)\|/.exec(text.slice(i, i + 30000));
+    if (!m) return { pending: true }; // joining right now
+    const loc = GEO.lookup(m[1]) || { unknown: true };
+    locCache.set(gameId, loc);
+    return loc;
+  }
+  return null;
+}
+ipcMain.handle('server-location', (_e, gameId) => (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(gameId)) ? serverLocation(String(gameId).toLowerCase()) : null));
 
 ipcMain.handle('games', async (_e, days) => {
   const now = Date.now(), from = now - (Number(days) || 7) * DAY;
