@@ -1532,6 +1532,13 @@ function joinServer(placeId, gameId) {
   return true;
 }
 ipcMain.handle('join-server', (_e, placeId, gameId) => joinServer(placeId, gameId));
+// no server id: Roblox's own matchmaking picks the server, which prefers one near you (best real ping)
+ipcMain.handle('join-game', (_e, placeId) => {
+  const p = Number(placeId);
+  if (!Number.isInteger(p) || p <= 0) return false;
+  shell.openExternal(`roblox://experiences/start?placeId=${p}`);
+  return true;
+});
 ipcMain.handle('rejoin', () => { const ls = state.lastServer; log('info', 'rejoin last server'); return ls ? joinServer(ls.placeId, ls.gameId) : false; });
 
 ipcMain.handle('open-url', (_e, kind, id) => {

@@ -73,7 +73,7 @@ async function renderServers(main, err) {
   const best = d?.servers?.[0];
   main.innerHTML = err + `
     <h1 style="margin:0 0 4px;font-size:22px">Server-Finder</h1>
-    <div class="hint" style="color:var(--muted);margin-bottom:14px">${T('Spiel aussuchen, und die App sucht unter den öffentlichen Servern den mit dem besten Ping und dem stabilsten Lauf.', 'Pick a game, and the app finds the public server with the best ping and the most stable performance.')}</div>
+    <div class="hint" style="color:var(--muted);margin-bottom:14px">${T('Spiel aussuchen: „Schnell beitreten“ bringt dich auf einen Server in deiner Nähe, die Liste zeigt, welche Server flüssig laufen und wo deine Freunde sind.', 'Pick a game: "Quick join" puts you on a server near you, the list shows which servers run smoothly and where your friends are.')}</div>
     <div id="myserv">${myServHtml()}</div>
     <form id="gsearch" class="whrow" style="margin-bottom:10px" autocomplete="off">
       <input id="gq" type="search" placeholder="${T('Spiel suchen, z. B. Blox Fruits', 'Search a game, e.g. Blox Fruits')}" value="${esc(srv.q || '')}" aria-label="${T('Spiel suchen', 'Search a game')}" style="flex:1">
@@ -86,14 +86,19 @@ async function renderServers(main, err) {
         <div class="shead">${gIcon(g.icon, 48)}<div><h2 style="margin:0">${esc(g.name)}</h2>
           <div class="hint" style="margin:2px 0 0">${srv.loading ? T('Suche Server…', 'Searching servers…') : d?.error ? '' : d ? T(`${fmtNum(d.checked)} Server geprüft · Stand ${fmtTime(d.time)}`, `${fmtNum(d.checked)} servers checked · as of ${fmtTime(d.time)}`) : ''}</div></div>
           <button class="btn" id="sreload" ${srv.loading ? 'disabled' : ''}>${T('Neu laden', 'Reload')}</button></div>
+        <div class="quickjoin">
+          <div><b>${T('⚡ Bester Ping für dich', '⚡ Best ping for you')}</b>
+            <div class="k">${T('Roblox sucht selbst einen Server in deiner Nähe aus (z. B. Europa). Der Ping in der Liste unten ist der Ping der Spieler dort, nicht deiner: Ein US-Server voller Amerikaner sieht dort gut aus, du hast aber 200 ms+.', "Roblox itself picks a server near you (e.g. Europe). The ping in the list below is the ping of the players there, not yours: a US server full of Americans looks good there, but you get 200 ms+.")}</div></div>
+          <button class="btn primary" id="quickJoin">${T('Schnell beitreten', 'Quick join')}</button>
+        </div>
         ${d?.error ? `<div class="none">${esc(d.error)}</div>` : ''}
         ${best ? `
           <div class="bestsrv">
-            <div><div class="k">${T('Bester Server', 'Best server')}</div>
+            <div><div class="k">${T('Flüssigster Server laut Liste', 'Smoothest server by the list')}</div>
               <div class="bigq"><span class="qual ${QUALITY[best.label]}">${qName(best.label)}</span> ${best.ping != null ? best.ping + ' ms' : '–'} · ${best.fps != null ? fmtNum(best.fps) + ' FPS' : '–'} · ${best.playing}/${best.maxPlayers} ${T('Spieler', 'players')}</div>
               ${best.friends.length ? `<div class="k">👥 ${T('Dort ist', 'There')}: ${esc(best.friends.join(', '))}</div>` : ''}</div>
             ${srv.last == null
-              ? `<button class="btn primary big" data-join="${g.placeId}" data-server="${esc(best.id)}" data-idx="0">${T('Bestem Server beitreten', 'Join best server')}</button>`
+              ? `<button class="btn big" data-join="${g.placeId}" data-server="${esc(best.id)}" data-idx="0">${T('Diesem Server beitreten', 'Join this server')}</button>`
               : `<div class="nextbox"><button class="btn primary big" id="nextSrv">${T('Nächster Server ▶', 'Next server ▶')}</button>
                  <div class="k">${T(`Du bist auf Server ${srv.last + 1}. Ping im Spiel zu hoch? Einfach weiter.`, `You are on server ${srv.last + 1}. Ping in game too high? Just go next.`)}</div></div>`}
           </div>
@@ -130,6 +135,7 @@ async function renderServers(main, err) {
     loadServers(main, err);
   }));
   $('#sreload')?.addEventListener('click', () => loadServers(main, err));
+  $('#quickJoin')?.addEventListener('click', () => api.joinGame(view.serverGame.placeId));
   // joining itself is handled by the global [data-join] handler; here we only remember which servers were tried
   main.querySelectorAll('[data-idx]').forEach((b) => b.addEventListener('click', () => {
     srv.last = Number(b.dataset.idx);
