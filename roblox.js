@@ -126,13 +126,13 @@ async function getGamesBasic(universeIds) {
   return out;
 }
 
-/** Public, not-full servers of a place (fullest first), up to `pages` x 100. */
-async function getServers(placeId, pages = 3) {
+/** Public, not-full servers of a place (fullest first, or emptiest first with order 'Asc'), up to `pages` x 100. */
+async function getServers(placeId, pages = 3, order = 'Desc') {
   const out = [];
   let cursor = '';
   for (let p = 0; p < pages; p++) {
     let r;
-    try { r = await req(`https://games.roblox.com/v1/games/${placeId}/servers/Public?sortOrder=Desc&excludeFullGames=true&limit=100${cursor ? '&cursor=' + encodeURIComponent(cursor) : ''}`); }
+    try { r = await req(`https://games.roblox.com/v1/games/${placeId}/servers/Public?sortOrder=${order}&excludeFullGames=true&limit=100${cursor ? '&cursor=' + encodeURIComponent(cursor) : ''}`); }
     catch (e) { if (p === 0) throw e; break; } // rate limited later on: keep what we have
     out.push(...r.data);
     if (!r.nextPageCursor) break;

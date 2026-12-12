@@ -41,6 +41,7 @@ contextBridge.exposeInMainWorld('api', {
   joinServer: call('join-server'),
   joinGame: call('join-game'),
   serverLocation: call('server-location'),
+  hopServers: call('hop-servers'),
   rejoin: call('rejoin'),
   gameIcons: call('game-icons'),
   logError: call('log-error'),

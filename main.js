@@ -1429,6 +1429,23 @@ function serverLocation(gameId) {
 }
 ipcMain.handle('server-location', (_e, gameId) => (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(gameId)) ? serverLocation(String(gameId).toLowerCase()) : null));
 
+// candidates for "Europe server without friends": the fullest-first list of a huge game only has servers with 1-3
+// free slots, so take the emptier end (at least 3 free, someone on it) and leave out servers with friends
+ipcMain.handle('hop-servers', async (_e, placeId) => {
+  const p = Number(placeId);
+  if (!Number.isInteger(p) || p <= 0) return { error: T('Ungültiges Spiel.', 'Invalid game.') };
+  serverSearchUntil = Date.now() + 120000;
+  let raw;
+  try { raw = await R.getServers(p, 2, 'Asc'); } catch (e) {
+    log('warn', 'hop server list failed', e);
+    return { error: e.status === 429 ? T('Roblox bremst gerade. In einer Minute nochmal versuchen.', 'Roblox is rate limiting. Try again in a minute.') : T('Serverliste konnte nicht geladen werden.', "Couldn't load the server list.") };
+  }
+  const withFriends = new Set(Object.values(state.users).map((u) => u.live?.gameId).filter(Boolean));
+  const servers = raw.filter((s) => s.playing >= 2 && s.maxPlayers - s.playing >= 3 && !withFriends.has(s.id)).map(L.rateServer)
+    .filter((s) => s.label !== 'Schlecht').sort((a, b) => b.playing - a.playing); // fuller first: less likely to close soon
+  return { servers };
+});
+
 ipcMain.handle('games', async (_e, days) => {
   const now = Date.now(), from = now - (Number(days) || 7) * DAY;
   const users = Object.values(state.users);
