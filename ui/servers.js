@@ -53,6 +53,7 @@ async function euroHop(more) {
   const list = await api.hopServers(placeId);
   if (srv.hop !== h) return; // another game was picked meanwhile
   h.loading = false;
+  h.stepsBefore = h.steps.length;
   h.error = list?.error || null;
   h.running = !h.error;
   const cands = (list?.servers || []).filter((s) => !srv.tried.has(s.id)).slice(0, HOP_MAX);
@@ -74,6 +75,8 @@ async function euroHop(more) {
   }
   h.running = false;
   renderHop();
+  const mine = h.steps.slice(h.stepsBefore);
+  api.logHop({ tries: mine.length, noJoin: mine.filter((st) => st.failed).length, candidates: cands.length, found: h.found ? { city: h.found.city, cc: h.found.cc } : null, stopped: h.stopped, error: h.error });
 }
 
 // live stats of the server I'm on (refreshed every 30 s while this page is open)

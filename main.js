@@ -360,8 +360,9 @@ async function checkProfiles() {
     ]);
     const pick = Array.from({ length: Math.min(AVATARS_PER_ROUND, ids.length) }, (_, i) => ids[(avatarCursor + i) % ids.length]);
     avatarCursor = (avatarCursor + pick.length) % ids.length;
-    const [avatars, bios] = await Promise.all([R.getAvatars(pick).catch(() => ({})), R.getBios(pick).catch(() => ({}))]);
-    if (pick.length && !Object.keys(bios).length) log('warn', 'bio check got nothing for', pick.length, 'people'); // failures are skipped per person, so say it once
+    let offline = false; // the other checks already log the network failure
+    const [avatars, bios] = await Promise.all([R.getAvatars(pick).catch(() => ({})), R.getBios(pick).catch((e) => { offline = !e?.status; return {}; })]);
+    if (pick.length && !offline && !Object.keys(bios).length) log('warn', 'bio check got nothing for', pick.length, 'people'); // failures are skipped per person, so say it once
     const labels = { name: T('Benutzername', 'username'), displayName: T('Anzeigename', 'display name'), avatar: 'Avatar', bio: T('Beschreibung', 'bio') };
     const freshById = new Map(users.map((x) => [x.id, x]));
     for (const u of Object.values(state.users)) {
@@ -1061,6 +1062,12 @@ ipcMain.handle('set-tray', (_e, dataUrl, tip) => {
 ipcMain.handle('open-widget', () => openWidget());
 ipcMain.handle('check-update', () => checkUpdate());
 ipcMain.handle('log-error', (_e, msg) => log('error', 'window', String(msg).slice(0, 2000)));
+// outcome of "Europe server without friends" (no server ids): did it find one, after how many tries
+ipcMain.handle('log-hop', (_e, r) => {
+  const n = (k) => Math.max(0, Math.min(999, Math.floor(Number(r?.[k]) || 0)));
+  const where = r?.found ? ` found ${String(r.found.city || '?').replace(/[\r\n]/g, ' ').slice(0, 40)} (${String(r.found.cc || '?').slice(0, 2)})` : r?.stopped ? ' cancelled' : r?.error ? ' list failed' : ' no europe server';
+  log('info', `europe search: ${n('tries')} tries, ${n('noJoin')} without join, ${n('candidates')} candidates,${where}`);
+});
 ipcMain.handle('copy-log', async () => {
   const text = `Roblox Tracker ${app.getVersion()} · Windows ${require('os').release()} · ${Object.keys(state.users).length} people · login: ${state.authUser ? 'yes' : 'no'} · ${state.settings.lang}\n${tail(200) || '(Protokoll ist leer)'}`;
   await clipboard.writeText(text); // may be async in newer Electron

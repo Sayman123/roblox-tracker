@@ -101,6 +101,7 @@ async function getBios(ids) {
     // users/v1/users/{id} dropped "description" in Dec 2026; the profile page API still has it (needs the login)
     const res = await Promise.allSettled(c.map((id) => post('https://apis.roblox.com/profile-platform-api/v1/profiles/get', { profileId: String(id), profileType: 'User', components: [{ component: 'About' }], includeComponentOrdering: false })));
     res.forEach((x, i) => { const a = x.status === 'fulfilled' && x.value?.components?.About; if (a) out[c[i]] = String(a.description ?? '').trim(); });
+    if (res.every((x) => x.status === 'rejected' && !x.reason?.status)) throw res[0].reason; // no network at all: let the caller know
   }
   return out;
 }
