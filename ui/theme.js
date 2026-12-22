@@ -31,4 +31,4 @@ function rejoinHtml(d, T) {
   return `<div class="rejoin"><span>↩ ${T('Zuletzt in', 'Last in')} <b>${esc2(ls.gameName)}</b> · ${ago}${m > 30 ? ` · <small>${T('Server ist vielleicht schon zu', 'server may be closed by now')}</small>` : ''}</span>
     <button class="btn primary" data-rejoin>${T('Zurück', 'Rejoin')}</button></div>`;
 }
-document.addEventListener('click', (e) => { if (e.target.closest('[data-rejoin]')) api.rejoin(); });
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-rejoin]'); if (b) api.rejoin(b.dataset.rejoin || null); });

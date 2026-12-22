@@ -509,3 +509,21 @@ test('rateServer: names fps and ping problems, keeps full servers', () => {
   assert.strictEqual(r.label, 'Schlecht');
   assert.deepStrictEqual(L.rateServer({ id: 'y', playing: 5, maxPlayers: 12, ping: 50, fps: 60 }).problems, []);
 });
+
+test('lagging: 3 minutes under 45 fps, no gaps', () => {
+  const at = (...fps) => fps.map((f, i) => ({ t: i * M, fps: f }));
+  assert.strictEqual(L.lagging(at(60, 40, 30, 30, 40)), 35);
+  assert.strictEqual(L.lagging(at(60, 40, 30, 30)), null); // only 2 minutes
+  assert.strictEqual(L.lagging(at(30, 30, 30, 30, 50)), null); // recovered
+  assert.strictEqual(L.lagging(at(30, 30, null, 30, 30)), null);
+  assert.strictEqual(L.lagging([{ t: 0, fps: 30 }, { t: 9 * M, fps: 30 }, { t: 10 * M, fps: 30 }]), null); // gap
+});
+
+test('rememberServer: newest first, one entry per server, keeps the location', () => {
+  let l = [];
+  for (const id of ['a', 'b', 'c']) l = L.rememberServer(l, { gameId: id, t: 1 }, 2);
+  assert.deepStrictEqual(l.map((s) => s.gameId), ['c', 'b']);
+  l[1].loc = { city: 'Paris' };
+  l = L.rememberServer(l, { gameId: 'b', t: 2 }, 2);
+  assert.deepStrictEqual(l, [{ gameId: 'b', t: 2, loc: { city: 'Paris' } }, { gameId: 'c', t: 1 }]);
+});

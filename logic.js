@@ -333,6 +333,24 @@ function compactSessions(sessions, cutoff) {
   return { sessions: [...Object.values(blocks).sort((a, b) => a.start - b.start), ...keep], old };
 }
 
+/** Average fps of the current lag phase (every value under 45 for 3 minutes, no big gaps), or null. points: [{ t, fps }]. */
+function lagging(points) {
+  const run = [];
+  for (let i = points.length - 1; i >= 0; i--) {
+    const p = points[i];
+    if (p.fps == null || p.fps >= 45 || (run.length && run.at(-1).t - p.t > 3 * MIN)) break;
+    run.push(p);
+  }
+  if (run.length < 3 || run[0].t - run.at(-1).t < 3 * MIN - 5000) return null; // polls are not exactly a minute apart
+  return Math.round(run.reduce((a, p) => a + p.fps, 0) / run.length);
+}
+
+/** Puts the server I'm on at the front of the list (newest first, one entry per server). */
+function rememberServer(list, s, max = 10) {
+  const old = list.find((x) => x.gameId === s.gameId);
+  return [{ ...old, ...s }, ...list.filter((x) => x !== old)].slice(0, max);
+}
+
 /** Rates one server (see rateServers) and names its problem: fps = server stutters, ping = players lag. */
 function rateServer(s) {
   const ping = Number.isFinite(s.ping) && s.ping > 0 ? Math.round(s.ping) : null;
@@ -743,4 +761,4 @@ function releaseNotes(body, lang) {
   return ((lang === 'en' && en ? en[1] : de) || '').trim().slice(0, 1200);
 }
 
-module.exports = { rateServer, comebackDays, gameStats, dayTotals, strongEdges, findGroups, addPlayerPoint, busyHours, badgeRanking, releaseNotes, newBadges, addCount, friendDiff, weekHeatmap, massDrop, toCsv, applyPresence, timeByGame, totals, daySegments, hourProfile, diffProfile, togetherGroups, newTogether, addValuePoint, parseNames, avatarSignature, rateServers, weekStart, addDays, weekDays, records, weeklyRecap, firstToday, recapDue, predictOnline, activityTrend, missingPerson, detectGameUpdates, pairTogether, parseRolimons, dayKey, priceChange, findDrops, findDeals, watchAlerts, ownItemAlerts, isNewer, gamesOverview, weekTotals, lastSeen, longestStretches, togetherTime, addTogether, mergeTogether, compactSessions, WEBHOOK_RE, MIN };
+module.exports = { lagging, rememberServer, rateServer, comebackDays, gameStats, dayTotals, strongEdges, findGroups, addPlayerPoint, busyHours, badgeRanking, releaseNotes, newBadges, addCount, friendDiff, weekHeatmap, massDrop, toCsv, applyPresence, timeByGame, totals, daySegments, hourProfile, diffProfile, togetherGroups, newTogether, addValuePoint, parseNames, avatarSignature, rateServers, weekStart, addDays, weekDays, records, weeklyRecap, firstToday, recapDue, predictOnline, activityTrend, missingPerson, detectGameUpdates, pairTogether, parseRolimons, dayKey, priceChange, findDrops, findDeals, watchAlerts, ownItemAlerts, isNewer, gamesOverview, weekTotals, lastSeen, longestStretches, togetherTime, addTogether, mergeTogether, compactSessions, WEBHOOK_RE, MIN };

@@ -118,12 +118,23 @@ function servChart(h = []) {
   </div>`;
 }
 
+function recentHtml() {
+  const list = data.recentServers || [];
+  if (!list.length) return '';
+  const now = data.users.find((u) => u.id === (data.authUser?.id || data.settings.meId))?.live?.gameId;
+  return `<div class="card" style="margin-top:16px"><h2>${T('Deine letzten Server', 'Your last servers')}</h2>
+    <div class="hint">${T('Ein Server schließt, sobald alle weg sind. Je länger es her ist, desto eher gibt es ihn nicht mehr.', 'A server closes once everyone has left. The longer ago, the more likely it is gone.')}</div>
+    ${list.map((s) => `<div class="recsrv"><span><b>${esc(s.gameName)}</b>${s.loc && !s.loc.unknown ? ` · 📍 ${locText(s.loc)}` : ''} · <small>${s.gameId === now ? T('gerade hier', "you're here") : fmtAgo(s.t)}</small></span>
+      ${s.gameId === now ? '' : `<button class="btn" data-rejoin="${esc(s.gameId)}">${T('Zurück', 'Rejoin')}</button>`}</div>`).join('')}</div>`;
+}
+
 async function loadMyServer() {
   if (srv.mineBusy) return;
   srv.mineBusy = true;
   try { srv.mine = await api.myServer(); } finally { srv.mineBusy = false; }
   const box = $('#myserv');
   if (box) box.innerHTML = myServHtml();
+  if ($('#recent')) $('#recent').innerHTML = recentHtml();
 }
 
 async function renderServers(main, err) {
@@ -174,15 +185,15 @@ async function renderServers(main, err) {
             ${d.servers.slice(0, 40).map(serverRow).join('')}
           </div>` : d && !d.error && !srv.loading ? `<div class="none">${T('Gerade kein freier Server gefunden.', 'No free server found right now.')}</div>` : ''}
       </div>` : `<div class="card" style="margin-top:16px"><div class="none">${T('Wähle oben ein Spiel aus.', 'Pick a game above.')}</div></div>`}
-    ${rejoinHtml(data, T).replace('class="rejoin"', 'class="rejoin" style="margin-top:16px"')}`;
+    <div id="recent">${recentHtml()}</div>`;
 
   $('#myserv').onclick = (e) => {
     if (!e.target.closest('[data-better]') || !srv.mine) return;
     view.serverGame = { placeId: srv.mine.placeId, name: srv.mine.gameName, icon: null };
     loadServers(main, err);
   };
+  loadMyServer(); // every visit: the timer may still run from the last one, with old values on the card
   if (!srv.mineTimer) {
-    loadMyServer();
     srv.mineTimer = setInterval(() => { if (view.sel !== 'servers') { clearInterval(srv.mineTimer); srv.mineTimer = null; return; } loadMyServer(); }, 30000);
   }
   $('#gsearch').addEventListener('submit', async (e) => {

@@ -207,6 +207,18 @@ async function getUsers(ids) {
   return out;
 }
 
+/** Of these ids, the accounts that still exist and are not banned. */
+async function getActiveIds(ids) {
+  const out = new Set();
+  for (const c of chunks(ids, 100)) for (const u of (await post('https://users.roblox.com/v1/users', { userIds: c, excludeBannedUsers: true })).data) out.add(u.id);
+  return out;
+}
+/** 'banned' | 'deleted' | null (account is fine); throws when Roblox can't tell right now. */
+async function getAccountProblem(id) {
+  try { return (await req(`https://users.roblox.com/v1/users/${id}`)).isBanned ? 'banned' : null; }
+  catch (e) { if (e.status === 404) return 'deleted'; throw e; }
+}
+
 /** kind: 'avatar-headshot' | 'avatar' -> {id: url} */
 async function getThumbs(ids, kind = 'avatar-headshot', size = '150x150') {
   const out = {};
@@ -393,4 +405,4 @@ async function getSocialCounts(id) {
   return { friends: f.count, followers: fo.count };
 }
 
-module.exports = { getBios, unfriend, getUserBadges, getUserBadgeIds, getBadge, getBadgeIcons, getSocialCounts, getResaleData, getClassicCollectibleIds, getRolimons, getCatalogDetails, searchNewCollectibles, getAssetThumbs, searchGames, getServers, findServer, getGamesBasic, getAvatars, getGameIcons, setAuth, getAuthUser, getFriendIds, findUsers, getGameInfo, getPresence, getUsers, getThumbs, getGameNames, getProfile, getCollectibles };
+module.exports = { getActiveIds, getAccountProblem, getBios, unfriend, getUserBadges, getUserBadgeIds, getBadge, getBadgeIcons, getSocialCounts, getResaleData, getClassicCollectibleIds, getRolimons, getCatalogDetails, searchNewCollectibles, getAssetThumbs, searchGames, getServers, findServer, getGamesBasic, getAvatars, getGameIcons, setAuth, getAuthUser, getFriendIds, findUsers, getGameInfo, getPresence, getUsers, getThumbs, getGameNames, getProfile, getCollectibles };

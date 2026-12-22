@@ -13,8 +13,8 @@ const PROFILE_MS = 15 * 60 * 1000;
 const DAY = 24 * 60 * 60 * 1000;
 // updates come from the GitHub releases of this repo ("owner/name" in package.json -> updateRepo)
 const UPDATE_REPO = require('./package.json').updateRepo || '';
-// the developer's PC keeps backups next to the project; everyone else in the app's own folder
-const BACKUP_DIR = fs.existsSync('F:\\Roblox_Tracker_App') ? 'F:\\Roblox_Tracker_App\\backups' : null;
+// the developer's PC keeps backups next to the project; everyone else (and test runs) in the app's own folder
+const BACKUP_DIR = app.isPackaged && fs.existsSync('F:\\Roblox_Tracker_App') ? 'F:\\Roblox_Tracker_App\\backups' : null;
 const KEEP_BACKUPS = 14;
 
 if (!app.requestSingleInstanceLock()) app.exit(0);
@@ -51,6 +51,7 @@ function prepare() {
   state.gameNames ??= {};
   state.settings ??= { autostart: true };
   state.valueHistory ??= [];
+  state.servers ??= state.lastServer ? [state.lastServer] : []; // my last servers, newest first
   state.archive ??= { longest: {}, together: {} }; // what compaction would otherwise lose
   if (!state.fixedAvatarChanges) {
     const n = state.changes.length;
@@ -296,7 +297,7 @@ async function checkBadges() {
 async function checkCounts() {
   state.social ??= {};
   const today = L.dayKey(Date.now());
-  const due = Object.values(state.users).filter((u) => state.social[u.id]?.counts?.at(-1)?.d !== today && state.social[u.id]?.gone !== today).slice(0, COUNT_CHECKS_PER_ROUND);
+  const due = Object.values(state.users).filter((u) => state.social[u.id]?.counts?.at(-1)?.d !== today && !u.gone && state.social[u.id]?.gone !== today).slice(0, COUNT_CHECKS_PER_ROUND);
   for (const u of due) {
     const so = (state.social[u.id] ??= { counts: [] });
     let c;
@@ -345,6 +346,33 @@ async function checkMyFriends() {
   push();
 }
 
+/** Banned or deleted accounts: one batch request finds who is missing, a second one per person says why. */
+async function checkGone(ids) {
+  const active = await R.getActiveIds(ids);
+  let changed = false;
+  const told = (u, gone) => {
+    addEvent({ kind: 'gone', userId: u.id, why: gone });
+    log('info', 'account', gone || 'back again');
+    toast(gone === 'deleted' ? T(`🚫 ${u.displayName}: Konto gelöscht`, `🚫 ${u.displayName}: account deleted`)
+      : gone ? T(`🚫 ${u.displayName}: Konto gesperrt`, `🚫 ${u.displayName}: account banned`)
+      : T(`${u.displayName}: Konto ist wieder da`, `${u.displayName}: account is back`), '@' + u.name, u.id);
+    changed = true;
+  };
+  for (const u of Object.values(state.users)) {
+    if (!u.gone || !active.has(u.id)) continue;
+    delete u.gone;
+    told(u, null);
+  }
+  for (const id of ids.filter((i) => !active.has(i) && !state.users[i]?.gone).slice(0, 10)) {
+    const why = await R.getAccountProblem(id);
+    const u = state.users[id]; // may have been removed meanwhile
+    if (!why || !u) continue;
+    u.gone = { why, t: Date.now() };
+    told(u, why);
+  }
+  if (changed) { save(); push(); }
+}
+
 async function checkProfiles() {
   checkGameUpdates();
   checkMyFriends().catch((e) => log('warn', 'own friends check failed', e));
@@ -352,6 +380,7 @@ async function checkProfiles() {
   checkBadges().then(checkCounts).catch((e) => log('warn', 'social check failed', e));
   const ids = Object.keys(state.users).map(Number);
   if (!ids.length) return;
+  checkGone(ids).catch((e) => log('warn', 'account check failed', e));
   try {
     // three independent lookups: one being rate limited must not stop the others
     const [users, thumbs] = await Promise.all([
@@ -562,8 +591,9 @@ async function postWebhook(title, body, img, retry) {
   } catch (e) { log('warn', 'Discord webhook failed', e); return false; }
 }
 
-function toast(title, body, userId, join = null) {
-  if (state.settings.discordNotify !== false) sendWebhook(title, body, state.users[userId]?.avatarUrl);
+// userId: what a click opens, a person or a page name
+function toast(title, body, userId, join = null, discord = true) {
+  if (discord && state.settings.discordNotify !== false) sendWebhook(title, body, state.users[userId]?.avatarUrl);
   if (state.settings.winNotify === false || !Notification.isSupported()) return;
   const t = new Notification({ title, body, icon: icon(64), silent: false, ...(join && { actions: [{ type: 'button', text: T('Beitreten', 'Join') }] }) });
   t.on('click', () => { show(); win.webContents.send('select', userId); });
@@ -599,7 +629,12 @@ function rememberMyServer() {
   const l = state.users[meId()]?.live;
   if (l?.type !== 2 || !l.gameId || !l.joinPlaceId) return;
   const changed = state.lastServer?.gameId !== l.gameId;
-  state.lastServer = { placeId: l.joinPlaceId, gameId: l.gameId, gameName: l.gameName, universeId: l.universeId, t: Date.now() };
+  state.servers = L.rememberServer(state.servers, { placeId: l.joinPlaceId, gameId: l.gameId, gameName: l.gameName, universeId: l.universeId, t: Date.now() });
+  const s = state.lastServer = state.servers[0];
+  if (!s.loc && (s.tries || 0) < 5) { // not in the log = joined on another device, stop looking
+    const loc = serverLocation(s.gameId);
+    if (loc && !loc.pending) s.loc = loc; else s.tries = (s.tries || 0) + 1;
+  }
   if (changed && tray) trayMenu();
 }
 
@@ -730,7 +765,7 @@ ipcMain.handle('state', () => {
   const old = {};
   for (const c of state.changes) if (c.field === 'name' || c.field === 'displayName') (old[c.userId] ??= new Set()).add(c.from);
   const oldNames = (u) => [...(old[u.id] || [])].filter((n) => n && n !== u.name && n !== u.displayName);
-  return { users: Object.values(state.users).map(({ openSession, ...u }) => ({ ...u, oldNames: oldNames(u), lastSeen: seen[u.id] || null, trend: L.activityTrend(recent, u.id, now, u.added) })), lastError: state.lastError, outage: state.outage || null, settings, authUser: state.authUser || null, lastServer: state.lastServer || null, version: app.getVersion(), update: update ? update.version : null, updateNotes: update?.notes || '', updated: state.updatedNotice?.to === app.getVersion() ? state.updatedNotice : null };
+  return { users: Object.values(state.users).map(({ openSession, ...u }) => ({ ...u, oldNames: oldNames(u), lastSeen: seen[u.id] || null, trend: L.activityTrend(recent, u.id, now, u.added) })), lastError: state.lastError, outage: state.outage || null, settings, authUser: state.authUser || null, lastServer: state.lastServer || null, recentServers: state.servers, version: app.getVersion(), update: update ? update.version : null, updateNotes: update?.notes || '', updated: state.updatedNotice?.to === app.getVersion() ? state.updatedNotice : null };
 });
 
 async function doLogin(raw) {
@@ -935,7 +970,7 @@ ipcMain.handle('set-settings', (_e, s) => {
   if ('theme' in s || 'accent' in s || 'accentColor' in s) push(); // the widget follows
   if ('together' in s) state.settings.together = !!s.together;
   if ('recap' in s) state.settings.recap = !!s.recap;
-  for (const k of ['winNotify', 'discordNotify', 'onceDaily', 'gameUpdates', 'itemAlerts', 'badges', 'newGames', 'comeback', 'myFriends']) if (k in s) state.settings[k] = !!s[k];
+  for (const k of ['winNotify', 'discordNotify', 'onceDaily', 'gameUpdates', 'itemAlerts', 'badges', 'newGames', 'comeback', 'myFriends', 'lagAlert']) if (k in s) state.settings[k] = !!s[k];
   if ('winNotify' in s && tray) trayMenu();
   if ('autostart' in s) state.settings.autostart = !!s.autostart;
   applyAutostart();
@@ -1303,7 +1338,7 @@ ipcMain.handle('graph', (_e, days, k) => {
 });
 
 // ---------- Home ----------
-const EVENT_KINDS = { online: ['online', 'offline', 'game', 'together'], badge: ['badge'], update: ['update'], friends: ['friends', 'profile', 'myFriends'], market: ['deal', 'item'] };
+const EVENT_KINDS = { online: ['online', 'offline', 'game', 'together'], badge: ['badge'], update: ['update'], friends: ['friends', 'profile', 'myFriends', 'gone'], market: ['deal', 'item'] };
 ipcMain.handle('home', async (_e, filter) => {
   const now = Date.now(), today = startOfDay(now);
   const users = Object.values(state.users);
@@ -1327,7 +1362,7 @@ ipcMain.handle('home', async (_e, filter) => {
     .filter((e) => e.name || e.names?.length || ['update', 'deal', 'item', 'myFriends'].includes(e.kind));
   // offline people who will probably come online within the next 3 hours
   const recent = recentForPrediction(now);
-  const soon = users.filter((u) => !u.live?.type)
+  const soon = users.filter((u) => !u.live?.type && !u.gone)
     .map((u) => ({ ...pub(u), p: L.predictOnline(recent, u.id, now, u.added) }))
     .filter((x) => (x.p.kind === 'first' || x.p.kind === 'later') && x.p.at - now <= 3 * 3600e3 && x.p.chance >= 0.4)
     .sort((a, b) => a.p.at - b.p.at)
@@ -1399,6 +1434,12 @@ async function sampleMyServer(background) {
       const r = { ...base, ...L.rateServer(s) };
       m.points.push({ t: base.time, fps: r.fps, ping: r.ping, playing: r.playing });
       if (m.points.length > 240) m.points.shift(); // ~4 h at one point a minute
+      const lag = L.lagging(m.points);
+      if (lag != null && state.settings.lagAlert !== false && !(Date.now() - m.lagTold < 30 * 60000)) {
+        m.lagTold = Date.now();
+        log('info', 'own server lags,', lag, 'fps');
+        toast(T('⚠️ Dein Server laggt', '⚠️ Your server is lagging'), T(`${l.gameName}: seit 3 Minuten nur etwa ${lag} von 60 FPS. Klick für einen besseren Server.`, `${l.gameName}: only about ${lag} of 60 FPS for 3 minutes. Click to find a better server.`), 'servers', null, false);
+      }
       return r;
     } catch (e) {
       log('warn', 'own server stats failed', e);
@@ -1587,7 +1628,7 @@ ipcMain.handle('join-game', (_e, placeId) => {
   shell.openExternal(`roblox://experiences/start?placeId=${p}`);
   return true;
 });
-ipcMain.handle('rejoin', () => { const ls = state.lastServer; log('info', 'rejoin last server'); return ls ? joinServer(ls.placeId, ls.gameId) : false; });
+ipcMain.handle('rejoin', (_e, gameId) => { const ls = gameId ? state.servers.find((s) => s.gameId === gameId) : state.lastServer; log('info', 'rejoin', ls === state.lastServer ? 'last' : 'earlier', 'server'); return ls ? joinServer(ls.placeId, ls.gameId) : false; });
 
 ipcMain.handle('open-url', (_e, kind, id) => {
   const n = Number(id);

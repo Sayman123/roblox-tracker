@@ -1,13 +1,14 @@
 {
   "name": "roblox-tracker",
   "productName": "Roblox Tracker",
-  "version": "1.40.3",
+  "version": "1.41.0",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
     "test": "node --test",
+    "test:ui": "electron tools/ui-check.js",
     "dist": "electron-builder --win nsis --publish never",
-    "release": "electron-builder --win nsis --publish never && node tools/release.js"
+    "release": "npm test && npm run test:ui && electron-builder --win nsis --publish never && node tools/release.js"
   },
   "build": {
     "appId": "local.roblox.tracker",

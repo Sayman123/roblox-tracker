@@ -53,6 +53,7 @@ const fmtAgo = (t) => {
 };
 const statusText = (u) => {
   const l = u.live || { type: 0 };
+  if (u.gone) return u.gone.why === 'deleted' ? T('🚫 Konto gelöscht', '🚫 Account deleted') : T('🚫 Konto gesperrt', '🚫 Account banned');
   if (l.type === 2) return T(`Spielt ${l.gameName}`, `Playing ${l.gameName}`);
   if (!l.type && u.lastSeen) return T(`Offline · zuletzt ${fmtAgo(u.lastSeen)}`, `Offline · last seen ${fmtAgo(u.lastSeen)}`);
   return STATUS()[l.type] || 'Offline';

@@ -75,7 +75,7 @@ function statsHtml(u, s) {
   const max = s.games[0]?.ms || 1;
   const ticks = [0, 6, 12, 18, 24];
   return `
-    ${s.predict ? `<div class="predict">🔮 ${predictText(s.predict)}</div>` : ''}
+    ${s.predict && !u.gone ? `<div class="predict">🔮 ${predictText(s.predict)}</div>` : ''}
     ${u.trend ? `<div class="trendline ${u.trend.change > 0 ? 'up' : 'down'}">${u.trend.change > 0 ? '📈' : '📉'} ${trendText(u.trend)}</div>` : ''}
     <div class="seg">${[[1, T('Heute', 'Today')], [7, daysTxt(7)], [30, daysTxt(30)], [0, T('Gesamt', 'All time')]].map(([d, t]) => `<button data-days="${d}" class="${view.days === d ? 'active' : ''}">${t}</button>`).join('')}</div>
     <div class="tiles">
