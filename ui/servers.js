@@ -22,16 +22,19 @@ function serverRow(s, i) {
 const regionName = (cc) => { try { return new Intl.DisplayNames([data.settings.lang === 'en' ? 'en' : 'de'], { type: 'region' }).of(cc); } catch { return cc; } };
 const locText = (l) => (!l ? '' : l.pending ? T('Standort wird ermittelt…', 'Finding location…') : l.unknown ? T('Standort unbekannt', 'Location unknown') : `${esc(l.city)}, ${esc(regionName(l.cc))}`);
 
-// "Europe server without friends": join servers from the list one by one and read where each stands from Roblox's log
+// "Server without friends" in a chosen region: join servers from the list one by one and read where each stands from Roblox's log
+const REGIONS = { EU: ['Europa', 'Europe'], US: ['USA', 'USA'], AS: ['Asien', 'Asia'], ANY: ['Egal wo', 'Anywhere'] };
+const hopRegion = () => (REGIONS[localStorage.getItem('hopRegion')] ? localStorage.getItem('hopRegion') : 'EU');
+const inRegion = (loc, r) => !!loc && !loc.pending && (r === 'ANY' || (r === 'US' ? loc.cc === 'US' : loc.continent === r));
 const HOP_MAX = 8;
 function hopHtml() {
   const h = srv.hop;
   if (!h) return '';
-  const rows = h.steps.map((st) => `<div>${T('Versuch', 'Try')} ${st.n}: ${st.loc && !st.loc.pending ? `${st.loc.eu ? '✓' : '✗'} ${locText(st.loc)}` : st.failed ? T('✗ kein Beitritt erkannt', '✗ no join detected') : T('tritt bei…', 'joining…')}</div>`).join('');
+  const rows = h.steps.map((st) => `<div>${T('Versuch', 'Try')} ${st.n}: ${st.loc && !st.loc.pending ? `${inRegion(st.loc, h.region) ? '✓' : '✗'} ${locText(st.loc)}` : st.failed ? T('✗ kein Beitritt erkannt', '✗ no join detected') : T('tritt bei…', 'joining…')}</div>`).join('');
   const end = h.running ? `<button class="btn" id="hopStop">${T('Abbrechen', 'Cancel')}</button>`
-    : h.found ? `<b>${T(`✓ Du bist auf einem Server in ${locText(h.found)}, ohne Freunde.`, `✓ You're on a server in ${locText(h.found)}, no friends there.`)}</b>`
+    : h.found ? `<b>${T(`✓ Du bist auf einem Server ohne Freunde · 📍 ${locText(h.found)}`, `✓ You're on a server without friends · 📍 ${locText(h.found)}`)}</b>`
     : h.stopped ? T('Abgebrochen.', 'Cancelled.')
-    : `${h.loading ? T('Lade Serverliste…', 'Loading the server list…') : h.error ? esc(h.error) : h.steps.length ? T('Kein Europa-Server gefunden.', 'No Europe server found.') : T('Gerade kein passender Server gefunden (ohne Freunde, mindestens 3 Plätze frei, läuft flüssig).', 'No suitable server found right now (no friends, at least 3 free slots, runs smoothly).')}
+    : `${h.loading ? T('Lade Serverliste…', 'Loading the server list…') : h.error ? esc(h.error) : h.steps.length ? h.region === 'ANY' ? T('Kein Beitritt hat geklappt.', 'No join worked.') : T(`Kein Server in dieser Region gefunden (${REGIONS[h.region][0]}).`, `No server found in this region (${REGIONS[h.region][1]}).`) : T('Gerade kein passender Server gefunden (ohne Freunde, mindestens 3 Plätze frei, läuft flüssig).', 'No suitable server found right now (no friends, at least 3 free slots, runs smoothly).')}
        <button class="btn primary" id="hopMore" style="margin-left:8px" ${h.loading ? 'disabled' : ''}>${T(`Weitere ${HOP_MAX} versuchen`, `Try ${HOP_MAX} more`)}</button>`;
   return `<div class="hopbox">${rows}<div style="margin-top:6px">${end}</div></div>`;
 }
@@ -39,16 +42,16 @@ function renderHop() {
   const box = $('#hop');
   if (!box) return;
   box.innerHTML = hopHtml();
-  if ($('#euroHop')) $('#euroHop').disabled = !!srv.hop?.running;
+  for (const s of ['#regionHop', '#hopRegion']) if ($(s)) $(s).disabled = !!(srv.hop?.running || srv.hop?.loading);
   $('#hopStop')?.addEventListener('click', () => { srv.hop.running = false; srv.hop.stopped = true; renderHop(); });
-  $('#hopMore')?.addEventListener('click', () => euroHop(true));
+  $('#hopMore')?.addEventListener('click', () => regionHop(true));
 }
-async function euroHop(more) {
+async function regionHop(more) {
   const placeId = view.serverGame.placeId;
   let h = srv.hop;
   if (!more || !h) h = srv.hop = { steps: [] };
   // always a fresh candidate list: servers fill up and close while we hop; already tried ones stay skipped
-  Object.assign(h, { loading: true, stopped: false, error: null });
+  Object.assign(h, { loading: true, stopped: false, error: null, region: hopRegion() });
   renderHop();
   const list = await api.hopServers(placeId);
   if (srv.hop !== h) return; // another game was picked meanwhile
@@ -71,12 +74,12 @@ async function euroHop(more) {
     }
     if (!st.loc || st.loc.pending) st.failed = true;
     renderHop();
-    if (st.loc?.eu) { h.found = st.loc; break; }
+    if (inRegion(st.loc, h.region)) { h.found = st.loc; break; }
   }
   h.running = false;
   renderHop();
   const mine = h.steps.slice(h.stepsBefore);
-  api.logHop({ tries: mine.length, noJoin: mine.filter((st) => st.failed).length, candidates: cands.length, found: h.found ? { city: h.found.city, cc: h.found.cc } : null, stopped: h.stopped, error: h.error });
+  api.logHop({ region: h.region, tries: mine.length, noJoin: mine.filter((st) => st.failed).length, candidates: cands.length, found: h.found || null, stopped: h.stopped, error: h.error });
 }
 
 // live stats of the server I'm on (refreshed every 30 s while this page is open)
@@ -161,7 +164,8 @@ async function renderServers(main, err) {
           <div><b>${T('⚡ Bester Ping für dich', '⚡ Best ping for you')}</b>
             <div class="k">${T('Roblox sucht selbst einen Server in deiner Nähe aus (z. B. Europa), schickt dich aber gern zu Freunden. Der Ping in der Liste unten ist der Ping der Spieler dort, nicht deiner: Ein US-Server voller Amerikaner sieht dort gut aus, du hast aber 200 ms+.', "Roblox itself picks a server near you (e.g. Europe), but often puts you with friends. The ping in the list below is the ping of the players there, not yours: a US server full of Americans looks good there, but you get 200 ms+.")}</div></div>
           <div class="qjbtns"><button class="btn primary" id="quickJoin">${T('Schnell beitreten', 'Quick join')}</button>
-            <button class="btn" id="euroHop" ${srv.hop?.running || srv.hop?.loading ? 'disabled' : ''} data-tip="${T(`Tritt Servern ohne deine Freunde nacheinander bei (höchstens ${HOP_MAX}) und hört auf, sobald einer in Europa steht. Nur Server mit mindestens 3 freien Plätzen, damit du nicht in eine Warteschlange kommst. Jeder Versuch dauert bis zu 30 Sekunden.`, `Joins servers without your friends one after another (at most ${HOP_MAX}) and stops as soon as one is in Europe. Only servers with at least 3 free slots, so you don't end up in a queue. Each try takes up to 30 seconds.`)}">${T('Europa-Server ohne Freunde', 'Europe server, no friends')}</button></div>
+            <select id="hopRegion" aria-label="${T('Region', 'Region')}" ${srv.hop?.running || srv.hop?.loading ? 'disabled' : ''}>${Object.entries(REGIONS).map(([k, n]) => `<option value="${k}" ${k === hopRegion() ? 'selected' : ''}>${T(...n)}</option>`).join('')}</select>
+            <button class="btn" id="regionHop" ${srv.hop?.running || srv.hop?.loading ? 'disabled' : ''} data-tip="${T(`Tritt Servern ohne deine Freunde nacheinander bei (höchstens ${HOP_MAX}) und hört auf, sobald einer in der gewählten Region steht. Bei „Egal wo“ reicht der erste, der klappt. Nur Server mit mindestens 3 freien Plätzen, damit du nicht in eine Warteschlange kommst. Jeder Versuch dauert bis zu 30 Sekunden.`, `Joins servers without your friends one after another (at most ${HOP_MAX}) and stops as soon as one is in the chosen region. With "Anywhere" the first one that works is enough. Only servers with at least 3 free slots, so you don't end up in a queue. Each try takes up to 30 seconds.`)}">${T('Server ohne Freunde', 'Server without friends')}</button></div>
         </div>
         <div id="hop">${hopHtml()}</div>
         ${d?.error ? `<div class="none">${esc(d.error)}</div>` : ''}
@@ -209,8 +213,9 @@ async function renderServers(main, err) {
   }));
   $('#sreload')?.addEventListener('click', () => loadServers(main, err));
   $('#quickJoin')?.addEventListener('click', () => api.joinGame(view.serverGame.placeId));
-  $('#euroHop')?.addEventListener('click', () => { $('#euroHop').disabled = true; euroHop(); });
-  $('#hopMore')?.addEventListener('click', () => euroHop(true));
+  $('#regionHop')?.addEventListener('click', () => { $('#regionHop').disabled = true; regionHop(); });
+  $('#hopRegion')?.addEventListener('change', (e) => localStorage.setItem('hopRegion', e.target.value));
+  $('#hopMore')?.addEventListener('click', () => regionHop(true));
   $('#hopStop')?.addEventListener('click', () => { srv.hop.running = false; srv.hop.stopped = true; renderHop(); });
   // joining itself is handled by the global [data-join] handler; here we only remember which servers were tried
   main.querySelectorAll('[data-idx]').forEach((b) => b.addEventListener('click', () => {

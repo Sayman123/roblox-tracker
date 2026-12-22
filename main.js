@@ -246,14 +246,20 @@ async function checkGameUpdates() {
   state.gameUpdateShown ??= {};
   state.gameBumps ??= {};
   for (const g of games) if (g.name) state.gameNames[g.universeId] = g.name; // names change ("[UPD 2]"), keep them fresh
+  let n = 0;
   for (const g of L.detectGameUpdates(state.gameUpdated, games, state.gameUpdateShown, now, state.gameBumps)) {
     const inIt = Object.values(state.users).filter((u) => u.live?.universeId === g.universeId).length;
     addEvent({ kind: 'update', universeId: g.universeId, gameName: g.name, n: inIt });
-    log('info', 'game update', g.name);
+    n++;
     if (state.settings.gameUpdates !== false && firstTime('update:' + g.universeId)) {
       toast(T(`${g.name} hat ein Update bekommen`, `${g.name} got an update`), inIt ? T(`${inIt} deiner Leute ${inIt === 1 ? 'ist' : 'sind'} gerade drin`, `${inIt} of your people ${inIt === 1 ? 'is' : 'are'} in it right now`) : T('Jetzt reinschauen?', 'Take a look?'), null);
     }
   }
+  // the log gets one line per finished day instead of one per game (the app itself lists them all)
+  const c = state.updateCount, day = L.dayKey(now);
+  if (c?.day === day) { c.n += n; return; }
+  if (c?.n) log('info', `game updates on ${c.day}:`, c.n);
+  state.updateCount = { day, n };
 }
 
 // ---------- Badges & friends ----------
@@ -1097,11 +1103,12 @@ ipcMain.handle('set-tray', (_e, dataUrl, tip) => {
 ipcMain.handle('open-widget', () => openWidget());
 ipcMain.handle('check-update', () => checkUpdate());
 ipcMain.handle('log-error', (_e, msg) => log('error', 'window', String(msg).slice(0, 2000)));
-// outcome of "Europe server without friends" (no server ids): did it find one, after how many tries
+// outcome of the search for a server without friends (no server ids): did it find one, after how many tries
 ipcMain.handle('log-hop', (_e, r) => {
   const n = (k) => Math.max(0, Math.min(999, Math.floor(Number(r?.[k]) || 0)));
-  const where = r?.found ? ` found ${String(r.found.city || '?').replace(/[\r\n]/g, ' ').slice(0, 40)} (${String(r.found.cc || '?').slice(0, 2)})` : r?.stopped ? ' cancelled' : r?.error ? ' list failed' : ' no europe server';
-  log('info', `europe search: ${n('tries')} tries, ${n('noJoin')} without join, ${n('candidates')} candidates,${where}`);
+  const where = r?.found ? ` found ${String(r.found.city || '?').replace(/[\r\n]/g, ' ').slice(0, 40)} (${String(r.found.cc || '?').slice(0, 2)})` : r?.stopped ? ' cancelled' : r?.error ? ' list failed' : ' nothing in that region';
+  const region = ['EU', 'US', 'AS', 'ANY'].includes(r?.region) ? r.region : '?';
+  log('info', `server search (${region}): ${n('tries')} tries, ${n('noJoin')} without join, ${n('candidates')} candidates,${where}`);
 });
 ipcMain.handle('copy-log', async () => {
   const text = `Roblox Tracker ${app.getVersion()} · Windows ${require('os').release()} · ${Object.keys(state.users).length} people · login: ${state.authUser ? 'yes' : 'no'} · ${state.settings.lang}\n${tail(200) || '(Protokoll ist leer)'}`;
@@ -1477,7 +1484,7 @@ function serverLocation(gameId) {
 }
 ipcMain.handle('server-location', (_e, gameId) => (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(gameId)) ? serverLocation(String(gameId).toLowerCase()) : null));
 
-// candidates for "Europe server without friends": the fullest-first list of a huge game only has servers with 1-3
+// candidates for a server without friends: the fullest-first list of a huge game only has servers with 1-3
 // free slots, so take the emptier end (at least 3 free, someone on it) and leave out servers with friends
 ipcMain.handle('hop-servers', async (_e, placeId) => {
   const p = Number(placeId);

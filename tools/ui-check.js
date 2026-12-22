@@ -19,6 +19,7 @@ global.fetch = async (u) => { outside.push(String(u)); throw new TypeError('fetc
 cp.spawn = () => { throw new Error('nothing may be started'); };
 process.env.LOCALAPPDATA = path.join(tmp, 'local');
 app.setPath('userData', ud);
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion'); // keep drawing when other windows cover the test
 app.setLoginItemSettings = () => {};
 process.argv.push('--hidden');
 Notification.prototype.show = function () { toasts.push({ title: this.title, body: this.body, click: () => this.emit('click') }); };
@@ -37,7 +38,7 @@ const GAMES = { 11: 'Sky Parkour', 12: 'Pet Tycoon' };
 const now = realNow(), DAY = 864e5, users = {}, sessions = [];
 NAMES.forEach((n, i) => { users[i + 1] = { id: i + 1, name: n.toLowerCase(), displayName: n, added: now - 40 * DAY, live: { type: 0 } }; });
 for (let d = 1; d < 20; d++) for (const id of [1, 2, 3]) sessions.push({ userId: id, type: 2, universeId: 11, placeId: 1100, gameName: GAMES[11], start: now - d * DAY - 36e5, end: now - d * DAY });
-fs.writeFileSync(path.join(ud, 'data.json'), JSON.stringify({ users, sessions, settings: { lang: 'en', autostart: false, meId: 1, discordNotify: false } }));
+fs.writeFileSync(path.join(ud, 'data.json'), JSON.stringify({ users, sessions, updateCount: { day: 'yesterday', n: 7 }, settings: { lang: 'en', autostart: false, meId: 1, discordNotify: false } }));
 
 let myServer = uuid(901), fps = 60, status = { 4: 'banned', 5: 'deleted' };
 const R = require(path.join(proj, 'roblox.js'));
@@ -115,20 +116,31 @@ app.whenReady().then(async () => {
     await until('click opens the server finder', async () => /Server is lagging/.test(await text('#myserv')));
     await shot('servers');
   });
-  await check('Europe server without friends', async () => {
+  await check('server without friends: anywhere takes the first', async () => {
+    hopOctets.splice(0, 9, 86);
+    opened.length = 0;
+    await click('[data-pick]');
+    await until('button', () => js("!!document.querySelector('#regionHop')"));
+    await js("const r = document.querySelector('#hopRegion'); r.value = 'ANY'; r.dispatchEvent(new Event('change')); 0");
+    await click('#regionHop');
+    await until('Brazil', async () => /without friends · 📍 Barueri, Brazil/.test(await text('#hop')));
+    assert.strictEqual(opened.length, 1);
+    await js("localStorage.setItem('hopRegion', 'EU')");
+  });
+  await check('server without friends: Europe', async () => {
     hopOctets.splice(0, 9, 86, 54, 40);
     opened.length = 0;
     await click('[data-pick]');
-    await until('button', () => js("!!document.querySelector('#euroHop')"));
-    await click('#euroHop');
-    await until('Frankfurt', async () => /on a server in Frankfurt/.test(await text('#hop')), 30000);
+    await until('button', () => js("!!document.querySelector('#regionHop')"));
+    await click('#regionHop');
+    await until('Frankfurt', async () => /without friends · 📍 Frankfurt/.test(await text('#hop')), 30000);
     assert.strictEqual(opened.length, 3);
     assert.ok(!opened.some((u) => u.includes(uuid(777)) || u.includes(uuid(50))), 'skips servers with friends and full ones');
     await shot('hop');
   });
   await check('widget', async () => {
     await js('api.openWidget()');
-    const w = await until('widget', () => BrowserWindow.getAllWindows().find((x) => x !== win));
+    const w = await until('widget', () => BrowserWindow.getAllWindows().find((x) => x !== win && x.webContents.getURL() && !x.webContents.isLoading()));
     await until('people', () => w.webContents.executeJavaScript("document.querySelector('#wlist').innerText.includes('PixelPanda')"));
     if (!shots) w.hide();
   });
@@ -137,6 +149,10 @@ app.whenReady().then(async () => {
     assert.deepStrictEqual(other, []);
     const bad = fs.readFileSync(path.join(ud, 'logs', 'app.log'), 'utf8').split('\n').filter((l) => / ERROR /.test(l));
     assert.deepStrictEqual(bad, []);
+    const log = fs.readFileSync(path.join(ud, 'logs', 'app.log'), 'utf8');
+    assert.match(log, /game updates on yesterday: 7/);
+    assert.match(log, /server search \(ANY\): 1 tries.*found Barueri \(BR\)/);
+    assert.match(log, /server search \(EU\): 3 tries.*found Frankfurt \(DE\)/);
   });
   console.log(problems.length ? `\n${problems.length} problem(s):\n${problems.join('\n')}` : '\nall good');
   app.exit(problems.length ? 1 : 0);
