@@ -351,6 +351,37 @@ function rememberServer(list, s, max = 10) {
   return [{ ...old, ...s }, ...list.filter((x) => x !== old)].slice(0, max);
 }
 
+/** Adds what is known about a server I was on; one entry per server, oldest first. */
+function noteServer(list, s, max = 300) {
+  const old = list.find((x) => x.gameId === s.gameId);
+  if (old) Object.assign(old, s); else list.push(s);
+  if (list.length > max) list.splice(0, list.length - max);
+}
+
+/** My last 50 servers of a game: where they stood and how many lagged; null without data. */
+function serverStats(list, placeId) {
+  const mine = list.filter((s) => s.placeId === placeId || s.rootId === placeId).slice(-50);
+  const places = {};
+  for (const { loc } of mine) if (loc?.cc) (places[loc.cc] ??= { cc: loc.cc, continent: loc.continent, n: 0 }).n++;
+  const r = { places: Object.values(places).sort((a, b) => b.n - a.n), checked: mine.filter((s) => s.checked).length, lagged: mine.filter((s) => s.lagged).length };
+  r.located = r.places.reduce((a, p) => a + p.n, 0);
+  return r.located || r.checked ? r : null;
+}
+
+/**
+ * What changed in someone's own games since the last look. rec ({ at, known, bumps }) is updated;
+ * the first look only remembers. reported is shared with the other game updates, so a game is never told twice a day.
+ */
+function ownGameNews(rec, { games, more }, reported, now) {
+  const first = !rec.known;
+  rec.known ??= {};
+  // over 50 games: one that was deleted lets an old one move into the list, so only really new ones count
+  const fresh = first ? [] : games.filter((g) => !(g.universeId in rec.known) && (!more || Date.parse(g.created) > rec.at));
+  const updated = detectGameUpdates(rec.known, games, reported, now, rec.bumps ??= {});
+  rec.at = now;
+  return { fresh, updated };
+}
+
 /** Rates one server (see rateServers) and names its problem: fps = server stutters, ping = players lag. */
 function rateServer(s) {
   const ping = Number.isFinite(s.ping) && s.ping > 0 ? Math.round(s.ping) : null;
@@ -761,4 +792,4 @@ function releaseNotes(body, lang) {
   return ((lang === 'en' && en ? en[1] : de) || '').trim().slice(0, 1200);
 }
 
-module.exports = { lagging, rememberServer, rateServer, comebackDays, gameStats, dayTotals, strongEdges, findGroups, addPlayerPoint, busyHours, badgeRanking, releaseNotes, newBadges, addCount, friendDiff, weekHeatmap, massDrop, toCsv, applyPresence, timeByGame, totals, daySegments, hourProfile, diffProfile, togetherGroups, newTogether, addValuePoint, parseNames, avatarSignature, rateServers, weekStart, addDays, weekDays, records, weeklyRecap, firstToday, recapDue, predictOnline, activityTrend, missingPerson, detectGameUpdates, pairTogether, parseRolimons, dayKey, priceChange, findDrops, findDeals, watchAlerts, ownItemAlerts, isNewer, gamesOverview, weekTotals, lastSeen, longestStretches, togetherTime, addTogether, mergeTogether, compactSessions, WEBHOOK_RE, MIN };
+module.exports = { noteServer, serverStats, ownGameNews, lagging, rememberServer, rateServer, comebackDays, gameStats, dayTotals, strongEdges, findGroups, addPlayerPoint, busyHours, badgeRanking, releaseNotes, newBadges, addCount, friendDiff, weekHeatmap, massDrop, toCsv, applyPresence, timeByGame, totals, daySegments, hourProfile, diffProfile, togetherGroups, newTogether, addValuePoint, parseNames, avatarSignature, rateServers, weekStart, addDays, weekDays, records, weeklyRecap, firstToday, recapDue, predictOnline, activityTrend, missingPerson, detectGameUpdates, pairTogether, parseRolimons, dayKey, priceChange, findDrops, findDeals, watchAlerts, ownItemAlerts, isNewer, gamesOverview, weekTotals, lastSeen, longestStretches, togetherTime, addTogether, mergeTogether, compactSessions, WEBHOOK_RE, MIN };

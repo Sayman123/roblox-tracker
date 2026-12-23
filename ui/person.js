@@ -38,6 +38,7 @@ async function renderTab(u) {
     const c = load('profile', id, api.profile, null);
     if (!('v' in c)) body.innerHTML = `<div class="loading">${T('Lade Profil…', 'Loading profile…')}</div>`;
     const p = await c.p;
+    if (!p?.oldNames) delete cache.profile[id]; // rate limited: ask again next time
     if (still()) body.innerHTML = profileHtml(p);
     body.querySelectorAll('.fold').forEach((f) => f.addEventListener('toggle', () => {
       view[f.dataset.fold === 'badges' ? 'badgesOpen' : 'groupsOpen'] = f.open;
@@ -235,7 +236,12 @@ function profileHtml(p) {
         <div class="tile"><div class="k">${T('Folgt', 'Following')}</div><div class="v">${fmtNum(p.following)}</div></div>
         <div class="tile"><div class="k">${T('Dabei seit', 'Member since')}</div><div class="v" style="font-size:18px">${fmtDate(p.user.created)}</div><div class="k">${age} ${T('Jahre', 'years')}</div></div>
       </div>
-      <div class="card"><h2>${T('Beschreibung', 'About')}</h2><div class="desc">${p.user.description ? esc(p.user.description) : `<span class="none">${T('Keine Beschreibung.', 'No description.')}</span>`}</div></div>
+      <div class="card"><h2>${T('Beschreibung', 'About')}</h2><div class="desc">${p.bio ? esc(p.bio) : `<span class="none">${p.bio == null ? T('Noch nicht geladen. Roblox zeigt die Beschreibung nur mit Login.', 'Not loaded yet. Roblox only shows the description with a login.') : T('Keine Beschreibung.', 'No description.')}</span>`}</div></div>
+      <div class="card"><h2>${T('Frühere Namen', 'Former names')}</h2>${p.oldNames?.length ? `<div class="desc">${p.oldNames.map((n) => '@' + esc(n)).join(' · ')}</div>`
+        : `<div class="none">${p.oldNames ? T('Hieß schon immer so.', 'Never changed the name.') : T('Roblox bremst gerade. Öffne das Profil gleich nochmal.', 'Roblox is rate limiting. Open the profile again in a moment.')}</div>`}</div>
+      <div class="card"><h2>${T('Lieblingsspiele', 'Favourite games')}</h2>
+        ${p.favs.length ? `<div class="rows">${p.favs.map((g) => `<button class="row" ${g.placeId ? `data-open="game" data-oid="${g.placeId}"` : ''}><span>${esc(g.name)}</span><span class="r">${esc(g.by)}</span></button>`).join('')}</div>` : `<div class="none">${T('Keine Favoriten, oder sie sind versteckt.', 'No favourites, or they are hidden.')}</div>`}
+      </div>
       <details class="card fold" ${view.groupsOpen ? 'open' : ''}><summary><h2>${T('Gruppen', 'Groups')} (${p.groups.length})</h2></summary>
         ${p.groups.length ? `<div class="rows">${p.groups.map((g) => `<button class="row" data-open="group" data-oid="${g.id}"><span>${esc(g.name)}</span><span class="r">${esc(g.role)} · ${fmtNum(g.members)} ${T('Mitglieder', 'members')}</span></button>`).join('')}</div>` : `<div class="none">${T('In keiner Gruppe.', 'Not in any group.')}</div>`}
       </details>

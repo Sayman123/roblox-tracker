@@ -51,6 +51,7 @@ function prepare() {
   state.gameNames ??= {};
   state.settings ??= { autostart: true };
   state.valueHistory ??= [];
+  state.serverLog ??= []; // every server I was on: { gameId, placeId, rootId, loc, checked, lagged }
   state.servers ??= state.lastServer ? [state.lastServer] : []; // my last servers, newest first
   state.archive ??= { longest: {}, together: {} }; // what compaction would otherwise lose
   if (!state.fixedAvatarChanges) {
@@ -329,6 +330,25 @@ async function checkCounts() {
   }
 }
 
+// games the people made themselves: a new one or an update. Everyone about every 1.5 hours.
+async function checkOwnGames() {
+  state.ownGames ??= {};
+  state.gameUpdateShown ??= {};
+  const due = Object.values(state.users).filter((u) => !u.gone && u.id !== meId() && !(Date.now() - state.ownGames[u.id]?.at < 3600e3))
+    .sort((a, b) => (state.ownGames[a.id]?.at || 0) - (state.ownGames[b.id]?.at || 0)).slice(0, 10);
+  for (const u of due) {
+    let r;
+    try { r = await R.getOwnGames(u.id); } catch (e) { log('warn', 'own games check failed', e); return; } // probably rate limited: next round
+    const { fresh, updated } = L.ownGameNews(state.ownGames[u.id] ??= {}, r, state.gameUpdateShown, Date.now());
+    for (const g of [...fresh, ...updated]) {
+      const isNew = fresh.includes(g);
+      addEvent({ kind: 'ownGame', userId: u.id, gameName: g.name, isNew });
+      if (state.settings.ownGames !== false) toast(isNew ? T(`🛠️ ${u.displayName} hat ein neues Spiel`, `🛠️ ${u.displayName} published a new game`) : T(`🛠️ ${u.displayName} hat ein eigenes Spiel aktualisiert`, `🛠️ ${u.displayName} updated their own game`), g.name, u.id);
+    }
+  }
+  saveSoon();
+}
+
 /** Own friends list: who is gone (removed you, or account deleted/banned) and who is new. Every 15 min. */
 async function checkMyFriends() {
   if (!state.authUser || !loggedIn()) return;
@@ -383,7 +403,7 @@ async function checkProfiles() {
   checkGameUpdates();
   checkMyFriends().catch((e) => log('warn', 'own friends check failed', e));
   checkWatch();
-  checkBadges().then(checkCounts).catch((e) => log('warn', 'social check failed', e));
+  checkBadges().then(checkCounts).then(checkOwnGames).catch((e) => log('warn', 'social check failed', e));
   const ids = Object.keys(state.users).map(Number);
   if (!ids.length) return;
   checkGone(ids).catch((e) => log('warn', 'account check failed', e));
@@ -641,6 +661,7 @@ function rememberMyServer() {
     const loc = serverLocation(s.gameId);
     if (loc && !loc.pending) s.loc = loc; else s.tries = (s.tries || 0) + 1;
   }
+  L.noteServer(state.serverLog, { gameId: l.gameId, placeId: l.joinPlaceId, rootId: l.placeId, ...(s.loc && { loc: s.loc }) });
   if (changed && tray) trayMenu();
 }
 
@@ -976,7 +997,7 @@ ipcMain.handle('set-settings', (_e, s) => {
   if ('theme' in s || 'accent' in s || 'accentColor' in s) push(); // the widget follows
   if ('together' in s) state.settings.together = !!s.together;
   if ('recap' in s) state.settings.recap = !!s.recap;
-  for (const k of ['winNotify', 'discordNotify', 'onceDaily', 'gameUpdates', 'itemAlerts', 'badges', 'newGames', 'comeback', 'myFriends', 'lagAlert']) if (k in s) state.settings[k] = !!s[k];
+  for (const k of ['winNotify', 'discordNotify', 'onceDaily', 'gameUpdates', 'itemAlerts', 'badges', 'newGames', 'comeback', 'myFriends', 'lagAlert', 'ownGames']) if (k in s) state.settings[k] = !!s[k];
   if ('winNotify' in s && tray) trayMenu();
   if ('autostart' in s) state.settings.autostart = !!s.autostart;
   applyAutostart();
@@ -1345,7 +1366,7 @@ ipcMain.handle('graph', (_e, days, k) => {
 });
 
 // ---------- Home ----------
-const EVENT_KINDS = { online: ['online', 'offline', 'game', 'together'], badge: ['badge'], update: ['update'], friends: ['friends', 'profile', 'myFriends', 'gone'], market: ['deal', 'item'] };
+const EVENT_KINDS = { online: ['online', 'offline', 'game', 'together'], badge: ['badge'], update: ['update', 'ownGame'], friends: ['friends', 'profile', 'myFriends', 'gone'], market: ['deal', 'item'] };
 ipcMain.handle('home', async (_e, filter) => {
   const now = Date.now(), today = startOfDay(now);
   const users = Object.values(state.users);
@@ -1442,6 +1463,7 @@ async function sampleMyServer(background) {
       m.points.push({ t: base.time, fps: r.fps, ping: r.ping, playing: r.playing });
       if (m.points.length > 240) m.points.shift(); // ~4 h at one point a minute
       const lag = L.lagging(m.points);
+      if (m.points.length >= 4) L.noteServer(state.serverLog, { gameId: l.gameId, checked: true, ...(lag != null && { lagged: true }) }); // 4 points = 3 minutes
       if (lag != null && state.settings.lagAlert !== false && !(Date.now() - m.lagTold < 30 * 60000)) {
         m.lagTold = Date.now();
         log('info', 'own server lags,', lag, 'fps');
@@ -1482,6 +1504,19 @@ function serverLocation(gameId) {
   }
   return null;
 }
+// all servers in Roblox's logs, so servers joined while the app was closed or skipped by the search count too
+async function readJoinLogs() {
+  const dir = path.join(process.env.LOCALAPPDATA || '', 'Roblox', 'logs');
+  for (const f of (await fs.promises.readdir(dir).catch(() => [])).filter((x) => x.endsWith('.log'))) {
+    const text = await fs.promises.readFile(path.join(dir, f), 'latin1').catch(() => '');
+    for (const part of text.split("Joining game '").slice(1)) {
+      const j = /^([0-9a-f-]{36})' place (\d+)/.exec(part), ip = /Connection accepted from (\d+\.\d+\.\d+\.\d+)\|/.exec(part);
+      const loc = j && ip && GEO.lookup(ip[1]);
+      if (loc) L.noteServer(state.serverLog, { gameId: j[1], placeId: Number(j[2]), loc });
+    }
+  }
+}
+ipcMain.handle('server-stats', async (_e, placeId) => { await readJoinLogs(); return L.serverStats(state.serverLog, Number(placeId)); });
 ipcMain.handle('server-location', (_e, gameId) => (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(gameId)) ? serverLocation(String(gameId).toLowerCase()) : null));
 
 // candidates for a server without friends: the fullest-first list of a huge game only has servers with 1-3
@@ -1587,7 +1622,20 @@ ipcMain.handle('my-week', async (_e, offset) => {
   };
 });
 
-ipcMain.handle('profile', (_e, id) => R.getProfile(Number(id)));
+ipcMain.handle('profile', async (_e, id) => {
+  const u = state.users[Number(id)];
+  // former names only change together with the name, so one answer is good until then
+  const names = async () => {
+    const c = (state.oldNames ??= {})[u.id];
+    if (c?.name === u.name) return c.list;
+    const list = (await R.getOldNames(u.id)).filter((n) => n !== u.name);
+    state.oldNames[u.id] = { name: u.name, list };
+    saveSoon();
+    return list;
+  };
+  const [p, oldNames] = await Promise.all([R.getProfile(Number(id)), u ? names().catch(() => null) : null]);
+  return { ...p, oldNames, bio: u?.bio ?? null }; // Roblox no longer sends the bio with the profile, checkProfiles keeps it
+});
 ipcMain.handle('badges', async (_e, id, all) => {
   if (!loggedIn()) return { list: [], error: 'login' };
   try { return await R.getUserBadges(Number(id), all ? 200 : 5); } // shortcut: "all" = up to 20,000 badges

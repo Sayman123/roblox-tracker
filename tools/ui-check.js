@@ -38,7 +38,7 @@ const GAMES = { 11: 'Sky Parkour', 12: 'Pet Tycoon' };
 const now = realNow(), DAY = 864e5, users = {}, sessions = [];
 NAMES.forEach((n, i) => { users[i + 1] = { id: i + 1, name: n.toLowerCase(), displayName: n, added: now - 40 * DAY, live: { type: 0 } }; });
 for (let d = 1; d < 20; d++) for (const id of [1, 2, 3]) sessions.push({ userId: id, type: 2, universeId: 11, placeId: 1100, gameName: GAMES[11], start: now - d * DAY - 36e5, end: now - d * DAY });
-fs.writeFileSync(path.join(ud, 'data.json'), JSON.stringify({ users, sessions, updateCount: { day: 'yesterday', n: 7 }, settings: { lang: 'en', autostart: false, meId: 1, discordNotify: false } }));
+fs.writeFileSync(path.join(ud, 'data.json'), JSON.stringify({ users, sessions, updateCount: { day: 'yesterday', n: 7 }, ownGames: { 2: { at: now - DAY, known: { 21: '2026-01-01T00:00:00Z' } } }, settings: { lang: 'en', autostart: false, meId: 1, discordNotify: false } }));
 
 let myServer = uuid(901), fps = 60, status = { 4: 'banned', 5: 'deleted' };
 const R = require(path.join(proj, 'roblox.js'));
@@ -52,6 +52,9 @@ Object.assign(R, {
   getGameNames: async (ids) => Object.fromEntries(ids.map((i) => [i, GAMES[i]])),
   getGamesBasic: async (ids) => ids.map((i) => ({ universeId: i, placeId: i * 100, name: GAMES[i], playing: 5000 })),
   getThumbs: async () => ({}), getAvatars: async () => ({}), getGameIcons: async () => ({}), getUserBadgeIds: async () => [],
+  getOwnGames: async (id) => ({ more: false, games: id === 2 ? [{ universeId: 21, name: 'Old Obby', updated: '2026-01-02T00:00:00Z' }, { universeId: 22, name: 'Panda Obby', updated: '2026-01-02T00:00:00Z' }] : [] }),
+  getOldNames: async (id) => { if (id === 3) throw new Error('HTTP 429'); return ['panda_2019', 'pixelpanda', 'xX_panda_Xx']; },
+  getProfile: async (id) => ({ user: { ...basic(id), created: '2019-05-01T00:00:00Z' }, friends: 10, followers: 20, following: 5, groups: [], games: [{ name: 'Panda Obby', visits: 120, placeId: 2200 }], favs: [{ name: 'Pet Tycoon', by: 'Tycoon Studio', placeId: 1200 }], bodyUrl: null }),
   getBios: async (ids) => Object.fromEntries(ids.map((i) => [i, 'hi'])),
   getSocialCounts: async () => ({ friends: 10, followers: 20 }),
   findServer: async (_p, id) => ({ id, playing: 10, maxPlayers: 15, ping: 80, fps }),
@@ -88,6 +91,19 @@ app.whenReady().then(async () => {
     await click('.person[data-id="4"]');
     assert.match(await until('profile', () => text('.status')), /Account banned · noticed/);
     await shot('banned');
+  });
+  await check('own games of people: new and updated', async () => {
+    await until('both alerts', () => toasts.some((t) => /PixelPanda published a new game/.test(t.title) && t.body === 'Panda Obby') && toasts.some((t) => /PixelPanda updated their own game/.test(t.title) && t.body === 'Old Obby'));
+    assert.strictEqual(toasts.filter((t) => t.title.startsWith('🛠️')).length, 2);
+    await click('[data-nav="home"]');
+    await until('activity', async () => /published a new game: Panda Obby/.test(await text('#main')));
+  });
+  await check('profile: bio, former names, favourite games', async () => {
+    await js("select(2); view.tab = 'profile'; renderMain()");
+    await until('profile', async () => /About hi Former names @panda_2019 · @xX_panda_Xx Favourite games Pet Tycoon Tycoon Studio/.test(await text('#tabBody')));
+    await shot('profile');
+    await js("select(3); view.tab = 'profile'; renderMain()");
+    await until('rate limit note', async () => /Former names Roblox is rate limiting/.test(await text('#tabBody')));
   });
   for (const lang of ['de', 'en']) await check('all pages open, ' + lang, async () => {
     await js(`api.setSettings({ lang: '${lang}' })`);
@@ -136,6 +152,7 @@ app.whenReady().then(async () => {
     await until('Frankfurt', async () => /without friends · 📍 Frankfurt/.test(await text('#hop')), 30000);
     assert.strictEqual(opened.length, 3);
     assert.ok(!opened.some((u) => u.includes(uuid(777)) || u.includes(uuid(50))), 'skips servers with friends and full ones');
+    await until('server stats', async () => /Where your last 5 servers here were: 2× (Brazil|Germany), 2× (Brazil|Germany), 1× United States · 2 of 5 in Europe · 1 of 1 lagged/.test(await text('#srvstats')));
     await shot('hop');
   });
   await check('widget', async () => {

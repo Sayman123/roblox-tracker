@@ -78,8 +78,27 @@ async function regionHop(more) {
   }
   h.running = false;
   renderHop();
+  loadStats();
   const mine = h.steps.slice(h.stepsBefore);
   api.logHop({ region: h.region, tries: mine.length, noJoin: mine.filter((st) => st.failed).length, candidates: cands.length, found: h.found || null, stopped: h.stopped, error: h.error });
+}
+
+// where my earlier servers of this game stood and how many lagged: is the region search worth it here?
+function statsLine() {
+  const s = srv.stats;
+  if (!s) return '';
+  const r = hopRegion(), n = s.places.filter((p) => inRegion(p, r)).reduce((a, p) => a + p.n, 0);
+  return `<div class="hint" style="margin:0 0 10px">📊 ${[
+    s.located && `${T(`Standorte deiner letzten ${s.located} Server hier`, `Where your last ${s.located} servers here were`)}: ${s.places.slice(0, 5).map((p) => `${p.n}× ${esc(regionName(p.cc))}`).join(', ')}${s.places.length > 5 ? ', …' : ''}`,
+    s.located && r !== 'ANY' && `<b>${T(`${n} von ${s.located} in ${REGIONS[r][0] === 'USA' ? 'den USA' : REGIONS[r][0]}`, `${n} of ${s.located} in ${REGIONS[r][1] === 'USA' ? 'the USA' : REGIONS[r][1]}`)}</b>`,
+    s.checked && T(`${s.lagged} von ${s.checked} haben gelaggt`, `${s.lagged} of ${s.checked} lagged`)].filter(Boolean).join(' · ')}</div>`;
+}
+async function loadStats() {
+  const p = view.serverGame?.placeId;
+  const s = await api.serverStats(p);
+  if (view.serverGame?.placeId !== p) return; // another game was picked meanwhile
+  srv.stats = s;
+  if ($('#srvstats')) $('#srvstats').innerHTML = statsLine();
 }
 
 // live stats of the server I'm on (refreshed every 30 s while this page is open)
@@ -167,6 +186,7 @@ async function renderServers(main, err) {
             <select id="hopRegion" aria-label="${T('Region', 'Region')}" ${srv.hop?.running || srv.hop?.loading ? 'disabled' : ''}>${Object.entries(REGIONS).map(([k, n]) => `<option value="${k}" ${k === hopRegion() ? 'selected' : ''}>${T(...n)}</option>`).join('')}</select>
             <button class="btn" id="regionHop" ${srv.hop?.running || srv.hop?.loading ? 'disabled' : ''} data-tip="${T(`Tritt Servern ohne deine Freunde nacheinander bei (höchstens ${HOP_MAX}) und hört auf, sobald einer in der gewählten Region steht. Bei „Egal wo“ reicht der erste, der klappt. Nur Server mit mindestens 3 freien Plätzen, damit du nicht in eine Warteschlange kommst. Jeder Versuch dauert bis zu 30 Sekunden.`, `Joins servers without your friends one after another (at most ${HOP_MAX}) and stops as soon as one is in the chosen region. With "Anywhere" the first one that works is enough. Only servers with at least 3 free slots, so you don't end up in a queue. Each try takes up to 30 seconds.`)}">${T('Server ohne Freunde', 'Server without friends')}</button></div>
         </div>
+        <div id="srvstats">${statsLine()}</div>
         <div id="hop">${hopHtml()}</div>
         ${d?.error ? `<div class="none">${esc(d.error)}</div>` : ''}
         ${best ? `
@@ -214,7 +234,7 @@ async function renderServers(main, err) {
   $('#sreload')?.addEventListener('click', () => loadServers(main, err));
   $('#quickJoin')?.addEventListener('click', () => api.joinGame(view.serverGame.placeId));
   $('#regionHop')?.addEventListener('click', () => { $('#regionHop').disabled = true; regionHop(); });
-  $('#hopRegion')?.addEventListener('change', (e) => localStorage.setItem('hopRegion', e.target.value));
+  $('#hopRegion')?.addEventListener('change', (e) => { localStorage.setItem('hopRegion', e.target.value); $('#srvstats').innerHTML = statsLine(); });
   $('#hopMore')?.addEventListener('click', () => regionHop(true));
   $('#hopStop')?.addEventListener('click', () => { srv.hop.running = false; srv.hop.stopped = true; renderHop(); });
   // joining itself is handled by the global [data-join] handler; here we only remember which servers were tried
@@ -241,6 +261,8 @@ async function loadServers(main, err) {
   srv.last = null;
   srv.loading = true;
   srv.data = null;
+  srv.stats = null;
+  loadStats();
   renderServers(main, err);
   srv.data = await api.servers(view.serverGame.placeId);
   srv.loading = false;

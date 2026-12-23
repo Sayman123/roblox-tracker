@@ -16,6 +16,7 @@ function eventText(e) {
     case 'friends': return T(`hat ${e.n === 1 ? 'einen neuen Freund' : `${e.n} neue Freunde`}`, `has ${e.n === 1 ? 'a new friend' : `${e.n} new friends`}`) + `: ${(e.names || []).map(esc).join(', ')}${e.n > (e.names || []).length ? ' …' : ''}`;
     case 'myFriends': return [e.removed?.length && T(`nicht mehr dabei: ${e.removed.map(esc).join(', ')}`, `gone: ${e.removed.map(esc).join(', ')}`),
       e.added?.length && T(`neu: ${e.added.map(esc).join(', ')}`, `new: ${e.added.map(esc).join(', ')}`)].filter(Boolean).join(' · ');
+    case 'ownGame': return e.isNew ? T(`hat ein neues Spiel veröffentlicht: ${g(e.gameName)} 🛠️`, `published a new game: ${g(e.gameName)} 🛠️`) : T(`hat das eigene Spiel ${g(e.gameName)} aktualisiert 🛠️`, `updated their own game ${g(e.gameName)} 🛠️`);
     case 'gone': return !e.why ? T('ist wieder da, das Konto ist nicht mehr gesperrt', 'is back, the account is no longer banned') : e.why === 'deleted' ? T('hat kein Konto mehr: gelöscht 🚫', 'no longer has an account: deleted 🚫') : T('wurde von Roblox gesperrt 🚫', 'was banned by Roblox 🚫');
     case 'outage': return T(`Roblox hatte eine Störung (ab ${fmtTime(e.since)})`, `Roblox had an outage (from ${fmtTime(e.since)})`);
     case 'profile': return T(`hat ${e.fields.map((f) => ({ name: 'den Benutzernamen', displayName: 'den Anzeigenamen', avatar: 'den Avatar', bio: 'die Beschreibung' })[f]).join(' und ')} geändert`,

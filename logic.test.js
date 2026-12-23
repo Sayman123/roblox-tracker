@@ -527,3 +527,28 @@ test('rememberServer: newest first, one entry per server, keeps the location', (
   l = L.rememberServer(l, { gameId: 'b', t: 2 }, 2);
   assert.deepStrictEqual(l, [{ gameId: 'b', t: 2, loc: { city: 'Paris' } }, { gameId: 'c', t: 1 }]);
 });
+
+test('serverStats: places and lag per game, one entry per server', () => {
+  const l = [], br = { cc: 'BR', continent: 'SA' }, de = { cc: 'DE', continent: 'EU' };
+  L.noteServer(l, { gameId: 'a', placeId: 1, loc: br });
+  L.noteServer(l, { gameId: 'b', placeId: 2, rootId: 1, loc: br });
+  L.noteServer(l, { gameId: 'c', placeId: 1, loc: de });
+  L.noteServer(l, { gameId: 'd', placeId: 9, loc: de }); // other game
+  L.noteServer(l, { gameId: 'c', checked: true, lagged: true });
+  L.noteServer(l, { gameId: 'a', checked: true });
+  assert.deepStrictEqual(L.serverStats(l, 1), { places: [{ ...br, n: 2 }, { ...de, n: 1 }], checked: 2, lagged: 1, located: 3 });
+  assert.strictEqual(L.serverStats(l, 5), null);
+  L.noteServer(l, { gameId: 'e', placeId: 1 }, 3);
+  assert.deepStrictEqual(l.map((s) => s.gameId), ['c', 'd', 'e']);
+});
+
+test('ownGameNews: first look is silent, then new games and updates', () => {
+  const day = (n) => new Date(Date.UTC(2026, 0, n)).toISOString(), at = (n) => Date.UTC(2026, 0, n);
+  const g = (universeId, created, updated) => ({ universeId, name: 'G' + universeId, created: day(created), updated: day(updated) });
+  const rec = {}, shown = {};
+  const ids = (r) => [r.fresh.map((x) => x.universeId), r.updated.map((x) => x.universeId)];
+  assert.deepStrictEqual(ids(L.ownGameNews(rec, { games: [g(1, 1, 1)] }, shown, at(5))), [[], []]);
+  assert.deepStrictEqual(ids(L.ownGameNews(rec, { games: [g(1, 1, 6), g(2, 6, 6)] }, shown, at(7))), [[2], [1]]);
+  assert.deepStrictEqual(ids(L.ownGameNews(rec, { games: [g(1, 1, 6), g(2, 6, 6)] }, shown, at(8))), [[], []]);
+  assert.deepStrictEqual(ids(L.ownGameNews(rec, { more: true, games: [g(3, 2, 2), g(4, 9, 9)] }, shown, at(10))), [[4], []]); // 3 is old, just moved up
+});

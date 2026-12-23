@@ -250,7 +250,7 @@ async function getGameNames(universeIds) {
 const val = (p) => (p.status === 'fulfilled' ? p.value : null);
 
 async function getProfile(id) {
-  const [user, friends, followers, following, groups, games, body] = await Promise.allSettled([
+  const [user, friends, followers, following, groups, games, body, favs] = await Promise.allSettled([
     req(`https://users.roblox.com/v1/users/${id}`),
     req(`https://friends.roblox.com/v1/users/${id}/friends/count`),
     req(`https://friends.roblox.com/v1/users/${id}/followers/count`),
@@ -258,6 +258,7 @@ async function getProfile(id) {
     req(`https://groups.roblox.com/v2/users/${id}/groups/roles`),
     req(`https://games.roblox.com/v2/users/${id}/games?accessFilter=Public&limit=50&sortOrder=Desc`),
     getThumbs([id], 'avatar', '420x420'),
+    req(`https://games.roblox.com/v2/users/${id}/favorite/games?limit=10&sortOrder=Desc`),
   ]);
   return {
     user: val(user),
@@ -266,8 +267,20 @@ async function getProfile(id) {
     following: val(following)?.count ?? null,
     groups: (val(groups)?.data || []).map((g) => ({ id: g.group.id, name: g.group.name, members: g.group.memberCount, role: g.role.name })),
     games: (val(games)?.data || []).map((g) => ({ name: g.name, visits: g.placeVisits, placeId: g.rootPlace?.id })),
+    favs: (val(favs)?.data || []).map((g) => ({ name: g.name, by: g.creator?.name || '', placeId: g.rootPlace?.id })),
     bodyUrl: val(body)?.[id] || null,
   };
+}
+
+/** Former usernames, newest first. Roblox blocks this one after very few calls: only ask when a profile is opened. */
+async function getOldNames(id) {
+  return [...new Set((await req(`https://users.roblox.com/v1/users/${id}/username-history?limit=50&sortOrder=Desc`)).data.map((x) => x.name))];
+}
+
+/** Public games a person made themselves (not those of their groups). more = there are over 50. */
+async function getOwnGames(id) {
+  const r = await req(`https://games.roblox.com/v2/users/${id}/games?accessFilter=Public&limit=50&sortOrder=Desc`);
+  return { more: !!r.nextPageCursor, games: r.data.map((g) => ({ universeId: g.id, name: g.name, created: g.created, updated: g.updated })) };
 }
 
 /** Badges of a person, newest first, with icon, game, rarity and date (needs login). maxPages x 100. */
@@ -405,4 +418,4 @@ async function getSocialCounts(id) {
   return { friends: f.count, followers: fo.count };
 }
 
-module.exports = { getActiveIds, getAccountProblem, getBios, unfriend, getUserBadges, getUserBadgeIds, getBadge, getBadgeIcons, getSocialCounts, getResaleData, getClassicCollectibleIds, getRolimons, getCatalogDetails, searchNewCollectibles, getAssetThumbs, searchGames, getServers, findServer, getGamesBasic, getAvatars, getGameIcons, setAuth, getAuthUser, getFriendIds, findUsers, getGameInfo, getPresence, getUsers, getThumbs, getGameNames, getProfile, getCollectibles };
+module.exports = { getOldNames, getOwnGames, getActiveIds, getAccountProblem, getBios, unfriend, getUserBadges, getUserBadgeIds, getBadge, getBadgeIcons, getSocialCounts, getResaleData, getClassicCollectibleIds, getRolimons, getCatalogDetails, searchNewCollectibles, getAssetThumbs, searchGames, getServers, findServer, getGamesBasic, getAvatars, getGameIcons, setAuth, getAuthUser, getFriendIds, findUsers, getGameInfo, getPresence, getUsers, getThumbs, getGameNames, getProfile, getCollectibles };
